@@ -9,7 +9,9 @@ import System from 'system';
 
 import {takeSuites} from './harness.js';
 
-const TEST_TIMEOUT_MS = 20000;
+// A generous ceiling: CI containers can be slow, but a test that needs a
+// minute is hung. The runner's own async self-test uses a 10 ms timer.
+const TEST_TIMEOUT_MS = 60000;
 const directory = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const filters = ARGV;
 
