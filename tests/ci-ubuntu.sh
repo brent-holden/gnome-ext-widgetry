@@ -39,7 +39,7 @@ private_env "$WORK"
 start_private_buses "$WORK"
 "$ROOT/tests/isolation_check.sh" "$WORK"
 cd "$ROOT"
-TZ=America/New_York LC_ALL=C.UTF-8 gjs -m tests/js/runner.js
+TZ=America/New_York LC_ALL=C.UTF-8 tests/js/run-all.sh
 gjs -m tests/render_smoke.js "$WORK/render-smoke.png"
 stop_private_buses
 "$ROOT/tests/prefs/host-env.sh"

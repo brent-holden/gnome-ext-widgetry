@@ -44,7 +44,7 @@ export GSETTINGS_BACKEND=memory GTK_A11Y=none NO_AT_BRIDGE=1
 cd "$ROOT"
 "$ROOT/tests/tooling_selftest.sh"
 out="$WORK/runner.txt"
-TZ=America/New_York LC_ALL=C.UTF-8 gjs -m tests/js/runner.js | tee "$out"
+TZ=America/New_York LC_ALL=C.UTF-8 tests/js/run-all.sh | tee "$out"
 # A discovery problem that silently runs only some files must fail.
 passed="$(sed -n 's/^# \([0-9]*\) passed, 0 failed$/\1/p' "$out")"
 [[ -n "$passed" && "$passed" -ge 250 ]] || { echo "runner: too few tests ($passed)" >&2; exit 1; }

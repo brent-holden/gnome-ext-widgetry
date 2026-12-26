@@ -14,6 +14,7 @@ import {takeSuites} from './harness.js';
 const TEST_TIMEOUT_MS = 60000;
 const directory = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const filters = ARGV;
+const exactFile = GLib.getenv('WIDGETRY_TEST_FILE');
 
 function testFiles() {
     const names = [];
@@ -22,8 +23,10 @@ function testFiles() {
     let info;
     while ((info = enumerator.next_file(null)) !== null) {
         const name = info.get_name();
-        if (name.endsWith('.test.js') &&
-                (!filters.length || filters.some(filter => name.includes(filter))))
+        const selected = exactFile
+            ? name === exactFile
+            : (!filters.length || filters.some(filter => name.includes(filter)));
+        if (name.endsWith('.test.js') && selected)
             names.push(name);
     }
     enumerator.close(null);

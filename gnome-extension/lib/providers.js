@@ -276,22 +276,33 @@ export function runCommand(argv, timeoutSeconds, cancellable = null, registry = 
             stop();
             return GLib.SOURCE_REMOVE;
         });
-        const cancelId = cancellable ? cancellable.connect(stop) : 0;
+        let cancelId = cancellable ? cancellable.connect(stop) : 0;
         const stdout = process.get_stdout_pipe();
         const chunks = [];
         let size = 0;
+        let finished = false;
 
         const finish = () => {
+            // read_bytes_async and wait_async can both report completion.
+            // Only the first may remove the timer: a stale source id could
+            // otherwise belong to an unrelated timer by then.
+            if (finished)
+                return;
+            finished = true;
             process.wait_async(null, (proc, result) => {
                 try {
                     proc.wait_finish(result);
                 } catch (_error) {
                     // The exit status below still tells what happened.
                 }
-                if (timer)
+                if (timer) {
                     GLib.source_remove(timer);
-                if (cancelId)
+                    timer = 0;
+                }
+                if (cancelId) {
                     cancellable.disconnect(cancelId);
+                    cancelId = 0;
+                }
                 registry?.delete(process);
                 stdout.close_async(GLib.PRIORITY_DEFAULT, null, (stream, closed) => {
                     try {
