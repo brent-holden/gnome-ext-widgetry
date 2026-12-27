@@ -73,7 +73,8 @@
    "alerts",
    "tides",
    "countdown",
-   "trash"
+   "trash",
+   "domains"
   ],
   "dual-monitor-config.json": [
    "note",
@@ -272,6 +273,10 @@
    "list"
   ],
   "trash": [
+   "list"
+  ],
+  "domains": [
+   "big",
    "list"
   ]
  }

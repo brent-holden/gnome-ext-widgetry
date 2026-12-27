@@ -21,6 +21,7 @@ import {actionAtFor, actionTargetsFor} from '../lib/cards.js';
 import {ClipboardHistory} from '../lib/clipboard.js';
 import {MAX_CONFIG_BYTES, defaultConfig, normalizeConfig, onlyPositionsChanged} from '../lib/config.js';
 import {hasNotifyingEvents, observeCountdown} from '../lib/countdown.js';
+import {observeDomains} from '../lib/domains.js';
 import {Notifier} from '../lib/notifier.js';
 import {TrashCalendar, observeTrash, trashOccurrences} from '../lib/trash.js';
 import {CONFIGURATOR_INTERFACE, CONFIGURATOR_PATH,
@@ -111,6 +112,7 @@ export class Desktop {
         this._online = new Online(type => this._refreshType(type), {
             command: (argv, timeout) => this._providers.run(argv, timeout),
             onAlerts: (widget, alerts) => this._observeAlerts(widget, alerts),
+            onDomains: (widget, entries) => this._observeDomains(widget, entries),
         });
         this._art = new ArtLoader(() => this._refreshType('now_playing'));
         this._photoArt = new ArtLoader(() => {
@@ -1115,6 +1117,12 @@ export class Desktop {
         if (!this._notifier || this._destroyed)
             return Promise.resolve([]);
         return observeAlerts(this._notifier, widget, alerts);
+    }
+
+    _observeDomains(widget, entries) {
+        if (!this._notifier || this._destroyed)
+            return Promise.resolve([]);
+        return observeDomains(this._notifier, widget, entries);
     }
 
     // Countdown and trash notifications are local: no fetch, no coordinates,

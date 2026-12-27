@@ -6,6 +6,7 @@
 import {SEVERITY_RANK, activeAlerts} from './alerts.js';
 import {moonPhase, sunTimes} from './astro.js';
 import {countdownModel} from './countdown.js';
+import {domainsModel} from './domains.js';
 import {pluginModel} from './plugins.js';
 import {roundHalfEven, formatBytes, formatFixed} from './stats.js';
 import {
@@ -22,7 +23,7 @@ export const LIVE_TYPES = new Set([
     'stocks', 'rss', 'server_status', 'air_quality', 'sports', 'iss', 'stargazing',
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole', 'syncthing', 'email',
     'packages', 'tasks', 'backup', 'pomodoro', 'clipboard', 'photo', 'plugin',
-    'radar', 'alerts', 'tides', 'countdown', 'trash',
+    'radar', 'alerts', 'tides', 'countdown', 'trash', 'domains',
 ]);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MINUS = '−';
@@ -1039,5 +1040,9 @@ const BUILDERS = {
 
     trash(options, now, data, clockFormat) {
         return trashModel(options, data, now, clockFormat);
+    },
+
+    domains(options, now, data, _clockFormat) {
+        return domainsModel(options, data, now);
     },
 };

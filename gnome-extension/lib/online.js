@@ -16,7 +16,11 @@ import {
 } from './alerts.js';
 import {isApproved, pluginApprovalId} from './approvals.js';
 import {getSecret} from './credentials.js';
+import {
+    DOMAIN_CACHE_SECONDS, parseRdap, probeTls, rdapError, rdapUrl,
+} from './domains.js';
 import {BLOCKED, offline, soupFetch} from './http.js';
+import {parseDomainRecord, parseRecords} from './records.js';
 import {decodeText} from './io.js';
 import {effectiveSettings, loadPlugin, sourceUrl, textData} from './plugins.js';
 import {Providers, Throttle} from './providers.js';
@@ -231,21 +235,27 @@ const ok = status => status !== null && status >= 200 && status < 300;
 // injectable for tests (soupFetch, imapStatus and getSecret by default).
 export class Online {
     constructor(onUpdate, {fetch = null, imap = null, secret = getSecret, weatherProvider = openMeteo,
-        command = null, onAlerts = null, onAlert = null, notifyAlerts = null} = {}) {
+        command = null, onAlerts = null, onAlert = null, notifyAlerts = null,
+        onDomains = null, notifyDomains = null, tlsProbe = null, probe = null} = {}) {
         this._onUpdate = onUpdate;
         // The desktop observes newly active alerts for opt-in notifications;
         // prefs constructs Online without a handler and never notifies.
         this._onAlerts = onAlerts ?? onAlert ?? notifyAlerts;
+        // Domain expiry notifications are observed the same way, per widget.
+        this._onDomains = onDomains ?? notifyDomains;
+        this._tlsProbe = tlsProbe ?? probe ?? probeTls;
         this._secret = secret;
         this._weatherProvider = weatherProvider ?? openMeteo;
         this._piholeSids = new Map();
         this._imap = imap ?? ((...args) => imapStatus(...args, this._cancellable));
         this._throttle = new Throttle();
         this._keys = new Map(); // widget id -> its last cache key, for refresh()
+        this._keySets = new Map(); // widget id -> every cache key it used
         this._pluginRefresh = new Map(); // plugin id -> the manifest's shortest refresh
         this._radarImages = new Map(); // radar cache key -> {time, path} of the newest image
         this._alertPacing = new Map(); // alert cache key -> total interval from response cache headers
         this._alertObservations = new Map(); // widget id -> last observed fetch/settings
+        this._domainObservations = new Map(); // widget id -> last observed domain state
         this._tideStations = new Map(); // NOAA station id -> static station metadata
         this._tideRetry = new Map(); // tide cache key -> earliest transient retry
         this._factor = 1;
@@ -268,10 +278,14 @@ export class Online {
         this._session?.abort();
         this._session = null;
         this._alertObservations.clear();
+        this._domainObservations.clear();
+        this._keySets.clear();
         this._tideStations.clear();
         this._tideRetry.clear();
         this._commandProviders?.destroy();
         this._commandProviders = null;
+        this._onDomains = null;
+        this._tlsProbe = null;
         this._onUpdate = null;
     }
 
@@ -288,25 +302,35 @@ export class Online {
         this._factor = Math.max(1, factor);
     }
 
-    // Fetches a widget's data again at its next update.
+    // Fetches a widget's data again at its next update. Most widgets have one
+    // cache key; the domains card has one per configured RDAP/TLS endpoint, so
+    // a manual refresh expires every key the widget has used.
     refresh(widget) {
-        const key = this._keys.get(widget.id);
-        if (key === undefined)
+        const keys = this._keySets.get(widget.id) ?? new Set([this._keys.get(widget.id)]);
+        if (!keys.size || keys.has(undefined))
             return;
-        // A manual refresh must not turn into an early poll when a provider
-        // told us the response is still fresh (NWS Cache-Control/Expires).
-        const pacing = this._alertPacing.get(key);
-        if (pacing && pacing.next_at > now())
-            return;
-        if (key.startsWith('tides:'))
-            this._tideRetry.delete(key);
-        this._throttle.expire(key);
+        for (const key of keys) {
+            // A manual refresh must not turn into an early poll when a provider
+            // told us the response is still fresh (NWS Cache-Control/Expires).
+            const pacing = this._alertPacing.get(key);
+            if (pacing && pacing.next_at > now())
+                continue;
+            if (key.startsWith('tides:'))
+                this._tideRetry.delete(key);
+            this._throttle.expire(key);
+        }
     }
 
     _get(key, widget, producer, minimum = MIN_INTERVAL) {
         if (offline())
             return null;
         this._keys.set(widget.id, key);
+        let keys = this._keySets.get(widget.id);
+        if (!keys) {
+            keys = new Set();
+            this._keySets.set(widget.id, keys);
+        }
+        keys.add(key);
         return this._throttle.get(key, Math.max(minimum, widget.refresh) * this._factor, producer,
             () => this._onUpdate?.(widget.type)) ?? null;
     }
@@ -319,6 +343,11 @@ export class Online {
     setAlertHandler(handler) {
         this._onAlerts = typeof handler === 'function' ? handler : null;
         this._alertObservations.clear();
+    }
+
+    setDomainHandler(handler) {
+        this._onDomains = typeof handler === 'function' ? handler : null;
+        this._domainObservations.clear();
     }
 
     // Observation is deliberately outside the shared fetch producer: every
@@ -340,6 +369,41 @@ export class Online {
         this._alertObservations.set(widget.id, signature);
         try {
             const pending = this._onAlerts(widget, data.alerts);
+            pending?.catch?.(() => {});
+        } catch (_error) {
+            // Notifications are best-effort and never break the card.
+        }
+    }
+
+    // Domain notifications are opt-in per widget. Observation is cheap and
+    // repeated only when the RDAP/TLS result or the thresholds change.
+    _observeDomains(widget, data) {
+        if (!this._onDomains || !Array.isArray(data?.domains) || !data.domains.length)
+            return;
+        // A cold cache yields loading placeholders (null). Observing them would
+        // create the Notifier scope baseline before any real result exists, so
+        // an already-expiring domain would look "new" on the first refresh.
+        // Wait until every configured endpoint has a real result; failure
+        // objects count as results.
+        if (data.domains.some(entry => entry?.rdap === null || entry?.rdap === undefined ||
+                entry?.tls === null || entry?.tls === undefined))
+            return;
+        const signature = JSON.stringify([
+            widget.options.notify === true,
+            widget.options.warn_days ?? 30,
+            widget.options.tls_warn_days ?? 14,
+            data.domains.map(entry => [
+                entry.host, entry.port, entry.manual_expires ?? '',
+                entry.rdap?.expires_at ?? null, entry.rdap?.error ?? null,
+                entry.tls?.expires_at ?? null, entry.tls?.error ?? null,
+                entry.tls?.validation_errors ?? 0,
+            ]),
+        ]);
+        if (this._domainObservations.get(widget.id) === signature)
+            return;
+        this._domainObservations.set(widget.id, signature);
+        try {
+            const pending = this._onDomains(widget, data.domains);
             pending?.catch?.(() => {});
         } catch (_error) {
             // Notifications are best-effort and never break the card.
@@ -648,6 +712,110 @@ export class Online {
             }
         };
         return this._tideData(key, widget, producer);
+    }
+
+    async _domainRdap(record) {
+        const url = rdapUrl(record.host);
+        try {
+            const [status, body] = await this._fetch(url, {
+                headers: {Accept: 'application/rdap+json, application/json'},
+            });
+            if (!ok(status)) {
+                const text = body?.length ? decodeText(body) : null;
+                return {
+                    ...failure(rdapError(status, text)),
+                    rdap_url: url,
+                    cache: {interval: DOMAIN_CACHE_SECONDS, daily: true},
+                };
+            }
+            const parsed = parseRdap(body);
+            if (!parsed) {
+                return {
+                    ...failure(rdapError(status, body)),
+                    rdap_url: url,
+                    cache: {interval: DOMAIN_CACHE_SECONDS, daily: true},
+                };
+            }
+            return {
+                ...parsed,
+                error: null,
+                rdap_url: url,
+                updated_at: now(),
+                cache: {interval: DOMAIN_CACHE_SECONDS, daily: true},
+            };
+        } catch (_error) {
+            return {
+                ...failure('unreachable'),
+                rdap_url: url,
+                cache: {interval: DOMAIN_CACHE_SECONDS, daily: true},
+            };
+        }
+    }
+
+    async _domainTls(record) {
+        try {
+            const result = await this._tlsProbe(record.host, record.port, {
+                cancellable: this._cancellable,
+            });
+            return {
+                ...result,
+                updated_at: now(),
+                cache: {interval: DOMAIN_CACHE_SECONDS, daily: true},
+            };
+        } catch (_error) {
+            return {
+                ...failure('unreachable'),
+                cache: {interval: DOMAIN_CACHE_SECONDS, daily: true},
+            };
+        }
+    }
+
+    // Each domain has independent RDAP and TLS cache entries, so one failing
+    // registry or endpoint cannot blank another domain's last good data.
+    _domains(widget, options) {
+        const records = parseRecords(options.domains, parseDomainRecord);
+        if (!records.length)
+            return null;
+        if (offline()) {
+            const entries = records.map(record => ({
+                record,
+                host: record.host,
+                port: record.port,
+                name: record.name,
+                manual_expires: record.expires,
+                rdap: {error: 'offline', updated_at: now()},
+                tls: {error: 'offline', updated_at: now()},
+            }));
+            const data = {
+                domains: entries,
+                updated_at: now(),
+                cache: {interval: DOMAIN_CACHE_SECONDS, daily: true},
+            };
+            this._observeDomains(widget, data);
+            return data;
+        }
+        const entries = records.map(record => {
+            const rdap = this._get(`domains:rdap:${rdapUrl(record.host)}`, widget,
+                () => this._domainRdap(record), DOMAIN_CACHE_SECONDS);
+            const tls = this._get(`domains:tls:${record.host}:${record.port}`, widget,
+                () => this._domainTls(record), DOMAIN_CACHE_SECONDS);
+            return {
+                record,
+                host: record.host,
+                port: record.port,
+                name: record.name,
+                manual_expires: record.expires,
+                rdap,
+                tls,
+            };
+        });
+        const data = {
+            domains: entries,
+            updated_at: now(),
+            cache: {interval: DOMAIN_CACHE_SECONDS, daily: true},
+        };
+        this._observeDomains(widget, data);
+        return data;
     }
 
     _radar(widget, options) {
