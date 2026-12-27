@@ -10,7 +10,7 @@ and human review (see "What remains blocked").
   exactly `scripts/extension-files.txt` (asserted by `tests/zip_check.sh`):
   no `cli/`, tests, schemas, caches or dotfiles.
 - `metadata.json`: UUID `widgetry@brent-holden.github.io`, `shell-version`
-  46-51, `version` 21, `version-name` "1.3.0", project URL. No
+  46-51, `version` 22, `version-name` "1.4.0", project URL. No
   `session-modes` (disabled on the lock screen) and no `settings-schema`.
   EGO assigns its own `version` integer on upload; `version-name` is what
   users see.
@@ -80,6 +80,15 @@ GNOME's screenshot tool.
   `~/.cache/widgetry/weather` directory; the filename contains the rounded
   coordinates and units (with a provider suffix for MET Norway), the one
   intentional coordinate-bearing cache-name exception.
+- **Severe Weather Alerts.** The optional US alerts card sends the chosen
+  city's coordinates (4 decimals) to `api.weather.gov` with the project user
+  agent. No key or account is used. NWS coverage is the US and its territories;
+  MeteoAlarm/European coverage is explicitly deferred. Requests are at least
+  15 minutes apart and honor `Cache-Control`, `Expires`, and `Retry-After`.
+  Alerts stay in memory (no coordinate-bearing alert cache). Cancelled and
+  expired alerts are removed. Desktop notifications are off by default;
+  `$XDG_STATE_HOME/widgetry/notifications.json` stores only opaque hashes and
+  timestamps for deduplication, never alert text or coordinates.
 - **Network Performance (ping).** One `ping -c 1 -n -W 2 -- <host>` per
   refresh to the default router (stays on the LAN), Cloudflare `1.1.1.1` if
   the user picks Internet, or a validated user host. No shell; the host can
@@ -158,7 +167,7 @@ that read like LLM prompts. The author must be able to explain every line.
 Fixed (low-risk):
 
 - `metadata.json` description no longer points at "the Widgetry app";
-  `version` 21, `version-name` "1.3.0".
+  `version` 22, `version-name` "1.4.0".
 - Removed the CLI, the Python editor, packaging, and layout/Conky import; the
   extension is self-contained.
 - Comments in `extension.js`, `lib/approvals.js`, `lib/online.js` no longer
@@ -201,7 +210,7 @@ follow-up that is larger than a cleanup):
 7. **Six stale `eslint-disable` comments** reported by a plain ESLint run
    (`no-control-regex`, `no-await-in-loop`); harmless, tidy during the human
    pass.
-8. **Size.** 48 files; the human read-through should look for duplicated
+8. **Size.** 51 files; the human read-through should look for duplicated
    helpers and over-long comments.
 
 ## What remains blocked (external)

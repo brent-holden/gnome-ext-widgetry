@@ -4,10 +4,12 @@
  "coverage": [
   "config.json",
   "extra-config.json",
-  "legacy-coverage.json"
+  "legacy-coverage.json",
+  "coverage-environment.json"
  ],
  "generated": [
-  "legacy-coverage.json"
+  "legacy-coverage.json",
+  "coverage-environment.json"
  ],
  "configs": {
   "config.json": [
@@ -66,6 +68,9 @@
    "sports",
    "stargazing",
    "uptime"
+  ],
+  "coverage-environment.json": [
+   "alerts"
   ],
   "dual-monitor-config.json": [
    "note",
@@ -251,6 +256,10 @@
   "radar": [
    "photo",
    "big"
+  ],
+  "alerts": [
+   "big",
+   "list"
   ]
  }
 }

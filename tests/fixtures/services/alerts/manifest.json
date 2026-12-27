@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "family": "alerts",
+  "provider": "National Weather Service api.weather.gov",
+  "provenance": {
+    "kind": "synthetic",
+    "source": "https://api.weather.gov/alerts/active?point={lat},{lon}",
+    "schema": "NWS GeoJSON alert feature properties (status, messageType, severity, urgency, effective, expires, areaDesc, instruction, references)",
+    "date": "2026-12-27",
+    "notes": "Placeholder example areas and ids. No tokens, private hostnames, or home coordinates. Live smoke evidence is stored in the phase run directory, not in fixtures."
+  },
+  "files": {
+    "warning.json": "One active severe warning with area and protective instruction",
+    "watch.json": "One future moderate watch",
+    "advisory.json": "One minor advisory",
+    "cancellation.json": "A cancellation referencing a warning in the same response; expected to yield no active alerts",
+    "expiry.json": "One alert whose expires time is in the past; expected to yield no active alerts",
+    "empty.json": "No active alerts; expected to yield an empty list, not an error",
+    "cache-headers.json": "Deterministic Cache-Control, Expires, Age, and Retry-After scenarios"
+  }
+}

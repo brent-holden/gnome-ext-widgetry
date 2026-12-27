@@ -28,7 +28,7 @@ config and its exact type list, the allowed model layouts for every catalog
 type, and the generated files written by `tests/shell/make-coverage.js`.
 `tests/js/shellconfig.test.js` runs before GNOME Shell starts, so a missing
 type, config, or layout fails immediately; the manifest's coverage union must
-equal `config.js` `WIDGET_TYPES` (48 types today).
+equal `config.js` `WIDGET_TYPES` (49 types today).
 It leaves `desktop.png` (a screenshot of the main config's widgets),
 `shell.log`, `timing.txt` (per-callback p95 and maximum) and `result.json` in
 `dist/phase0a/harness/`. Look at the screenshot after visual changes.
@@ -176,6 +176,15 @@ any other extension's settings window first (one prefs window per host).
       offline and confirm the card keeps the last reading with its age;
       reconnect and confirm it refreshes within 15 minutes for Open-Meteo,
       or by the MET response's `Expires` time for MET Norway.
+- [ ] Weather Alerts: add the card and choose a US city; verify active NWS
+      event, severity/urgency, effective/expiry times, area, instruction, and
+      official alert link; check a city outside US coverage and confirm the
+      distinct "Outside coverage" state; go offline and confirm an offline
+      state rather than stale "no alerts"; with notifications off, confirm no
+      banners; enable a severity threshold, restart Shell or re-add the card,
+      and confirm the first sync is silent while a later new alert notifies
+      once; a cancelled/expired alert disappears; repeated refreshes do not
+      poll faster than the response cache headers allow.
 - [ ] Network Performance: router, Internet, and a custom host; unplug or
       disable Wi-Fi and confirm loss and "Offline"; a VPN with no router.
 - [ ] Now Playing with Spotify, Firefox, and a local player; pause, seek, and

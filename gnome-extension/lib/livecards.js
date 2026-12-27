@@ -3,6 +3,7 @@
 // frozen tests/fixtures/models.json oracle. List rows may carry `tone`
 // ("good"/"bad") and `link` (opened when the row is clicked).
 
+import {SEVERITY_RANK, activeAlerts} from './alerts.js';
 import {moonPhase, sunTimes} from './astro.js';
 import {pluginModel} from './plugins.js';
 import {roundHalfEven, formatBytes, formatFixed} from './stats.js';
@@ -15,7 +16,7 @@ export const LIVE_TYPES = new Set([
     'stocks', 'rss', 'server_status', 'air_quality', 'sports', 'iss', 'stargazing',
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole', 'syncthing', 'email',
     'packages', 'tasks', 'backup', 'pomodoro', 'clipboard', 'photo', 'plugin',
-    'radar',
+    'radar', 'alerts',
 ]);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MINUS = '−';
@@ -117,6 +118,16 @@ export function photoPath(options, data, moment) {
 const capitalize = text => text.charAt(0).toUpperCase() + text.slice(1);
 const shortDate = day => `${MONTHS[day.getMonth()]} ${day.getDate()}`;
 
+function snippet(text, maximum = 180) {
+    const flat = String(text ?? '').replace(/\s+/g, ' ').trim();
+    return [...flat].length > maximum ? `${[...flat].slice(0, maximum - 1).join('')}…` : flat;
+}
+
+function alertWhen(seconds, now, twelve) {
+    const when = at(seconds);
+    return `${dayLabel(when, now)} ${hm(when, twelve)}`;
+}
+
 // A local Date at midnight for "YYYY-MM-DD", or null when it isn't a real day.
 function isoDay(text) {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? '');
@@ -147,6 +158,10 @@ function problem(data, service, secret = 'token') {
     const messages = {
         'no-token': [`Add ${'aeiou'.includes(secret[0]) ? 'an' : 'a'} ${secret}`,
             `Enter your ${service} ${secret} in Widgetry`],
+        'offline': ['Offline', `Reconnect to check ${service}`],
+        'no-coverage': ['Outside coverage', `${service} covers the US and its territories`],
+        'rate-limited': ['Rate limited', `${service} asked Widgetry to slow down`],
+        'provider-error': ['Service unavailable', `${service} is having trouble`],
         'auth': ['Sign-in failed', `${service} did not accept the ${secret}`],
         'unreachable': ['Offline', `Can't reach ${service}`],
         'bad-reply': ['Unexpected reply', `${service} sent something Widgetry can't read`],
@@ -872,6 +887,62 @@ const BUILDERS = {
             layout: 'photo', artPath: data.path ?? null, value: 'Radar unavailable',
             caption: `${location} · ${ago(moment - (data.time ?? moment))}`,
             marker: true, credit: RADAR_CREDIT, link,
+        };
+    },
+
+    alerts(options, now, data, clockFormat) {
+        const missing = pickCity(options);
+        if (missing)
+            return missing;
+        if (data === null || data === undefined)
+            return loading('Checking National Weather Service alerts…');
+        const failed = problem(data, 'the National Weather Service');
+        if (failed)
+            return {...failed, link: 'https://www.weather.gov/'};
+        const moment = now.getTime() / 1000;
+        const active = activeAlerts(data.alerts ?? [], moment);
+        if (!active.length) {
+            return {
+                layout: 'big', value: 'No active alerts',
+                primary: 'No National Weather Service watches or warnings for this city',
+                secondary: '', link: 'https://www.weather.gov/',
+            };
+        }
+        const twelve = twelveHour(clockFormat);
+        const rank = alert => SEVERITY_RANK[String(alert.severity).toLowerCase()] ?? 0;
+        const sorted = active.slice().sort((a, b) => rank(b) - rank(a) ||
+            (a.expires ?? Infinity) - (b.expires ?? Infinity));
+        const rows = sorted.map(alert => {
+            const timing = [];
+            if (alert.effective !== null) {
+                timing.push(`${alert.effective > moment ? 'starts' : 'since'} ` +
+                    alertWhen(alert.effective, now, twelve));
+            }
+            const expiry = alert.expires ?? alert.ends;
+            if (expiry !== null && expiry !== undefined)
+                timing.push(`until ${alertWhen(expiry, now, twelve)}`);
+            const area = snippet(alert.area, 180);
+            const instruction = snippet(alert.instruction, 220);
+            const detail = [
+                alert.urgency && alert.urgency !== 'Unknown' ? alert.urgency : '',
+                timing.join(' · '), area, instruction,
+            ].filter(Boolean).join(' · ');
+            const row = {
+                label: alert.event || 'Weather alert',
+                value: alert.severity || 'Unknown',
+                detail: snippet(detail, 600),
+                link: alert.url,
+            };
+            if (rank(alert) >= SEVERITY_RANK.severe)
+                row.tone = 'bad';
+            return row;
+        });
+        const severe = active.filter(alert => rank(alert) >= SEVERITY_RANK.severe).length;
+        return {
+            layout: 'list', rows, empty: '', link: sorted[0].url,
+            headline: String(active.length),
+            headlineDetail: `${severe ? `${severe} severe · ` : ''}${checked(now, data)}`,
+            headlineGood: severe === 0,
         };
     },
 };

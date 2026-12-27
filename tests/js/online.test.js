@@ -2,6 +2,8 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 
+import {alertNotification, alertsUrl, observeAlerts, parseAlerts} from '../../gnome-extension/lib/alerts.js';
+import {Notifier, memoryStore} from '../../gnome-extension/lib/notifier.js';
 import {BLOCKED, Online, imapStatus, readLocal, redirectTarget, soupFetch} from '../../gnome-extension/lib/online.js';
 import * as sources from '../../gnome-extension/lib/sources.js';
 import {assertEqual, describe, it} from './harness.js';
@@ -9,6 +11,11 @@ import {sleep} from './helpers.js';
 
 const fixture = name => {
     const [, bytes] = GLib.file_get_contents(`tests/fixtures/sources/${name}`);
+    return bytes;
+};
+
+const alertFixture = name => {
+    const [, bytes] = GLib.file_get_contents(`tests/fixtures/services/alerts/${name}`);
     return bytes;
 };
 
@@ -432,4 +439,85 @@ describe('pinned redirects', () => {
             other.stop();
         }
     }));
+});
+
+describe('severe weather alert notifications', () => {
+    const point = {location: 'Example', latitude: 42.36, longitude: -71.06};
+
+    it('observes every same-point widget with its own settings on one shared fetch', networked(async () => {
+        const url = alertsUrl(point.latitude, point.longitude);
+        const {fetch, calls} = fakeFetch({
+            [`GET ${url}`]: [[200, alertFixture('warning.json'), {'cache-control': 'max-age=1800'}]],
+        });
+        const seen = [];
+        const online = new Online(() => {}, {
+            fetch,
+            onAlerts: (widget, alerts) => seen.push({
+                id: widget.id,
+                notify: widget.options.notify,
+                threshold: widget.options.notify_severity,
+                events: alerts.map(alert => alert.event),
+            }),
+        });
+        const first = {
+            id: 'alerts-a', type: 'alerts', refresh: 900,
+            options: {...point, notify: false, notify_severity: 'severe'},
+        };
+        const second = {
+            id: 'alerts-b', type: 'alerts', refresh: 900,
+            options: {...point, notify: true, notify_severity: 'moderate'},
+        };
+        await settle(online, first);
+        await settle(online, second);
+        assertEqual(calls.length, 1, 'the point must be fetched only once');
+        assertEqual(seen, [
+            {id: 'alerts-a', notify: false, threshold: 'severe', events: ['Tornado Warning']},
+            {id: 'alerts-b', notify: true, threshold: 'moderate', events: ['Tornado Warning']},
+        ]);
+        // Repeated scene updates must not repeat an unchanged observation.
+        await settle(online, first);
+        await settle(online, second);
+        assertEqual(seen.length, 2);
+        online.destroy();
+    }));
+
+    it('establishes both baselines and applies each widget threshold to new alerts', async () => {
+        const now = Date.parse('2026-12-27T12:00:00Z') / 1000;
+        const warning = parseAlerts(alertFixture('warning.json'), now)[0];
+        const watch = parseAlerts(alertFixture('watch.json'), now)[0];
+        assertEqual(alertNotification(watch, 'severe').message, null);
+        assertEqual(alertNotification(watch, 'moderate').message !== null, true);
+
+        const shown = [];
+        const store = memoryStore();
+        const notifier = new Notifier({
+            notify: (title, body) => shown.push({title, body}),
+            load: store.load,
+            save: store.save,
+            now: () => now,
+        });
+        const optedOut = {
+            id: 'alerts-a',
+            options: {...point, notify: false, notify_severity: 'severe'},
+        };
+        const optedIn = {
+            id: 'alerts-b',
+            options: {...point, notify: true, notify_severity: 'moderate'},
+        };
+
+        // Both scopes baseline silently on the already-active warning.
+        await observeAlerts(notifier, optedOut, [warning]);
+        await observeAlerts(notifier, optedIn, [warning]);
+        assertEqual(shown, []);
+        assertEqual(Object.keys(store.state.scopes).length, 2);
+
+        // The new moderate watch reaches only the opted-in moderate widget.
+        await observeAlerts(notifier, optedOut, [warning, watch]);
+        await observeAlerts(notifier, optedIn, [warning, watch]);
+        assertEqual(shown.map(item => item.title), ['Winter Storm Watch']);
+        await observeAlerts(notifier, optedOut, [warning, watch]);
+        await observeAlerts(notifier, optedIn, [warning, watch]);
+        assertEqual(shown.length, 1, 'the same alert must not notify twice');
+        notifier.destroy();
+    });
 });

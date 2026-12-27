@@ -64,6 +64,7 @@ export const WIDGET_TYPES = {
     photo: ['Photo Frame', 'Pictures from a folder, changing on a schedule', 'image-x-generic-symbolic'],
     plugin: ['Community Widget', 'A widget from an installed plugin: news, prices, your own data', 'application-x-addon-symbolic'],
     radar: ['Rain Radar', 'Live rain and snow radar around your city', 'weather-showers-scattered-symbolic'],
+    alerts: ['Weather Alerts', 'US National Weather Service watches and warnings', 'dialog-warning-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -357,6 +358,23 @@ export const OPTION_SPEC = {
             {key: 'area', kind: 'choice', label: 'Area',
                 choices: [['local', 'Local (about 600 km)'], ['regional', 'Regional'], ['wide', 'Wide']]},
             {key: 'basemap', kind: 'choice', label: 'Map', choices: [['dark', 'City lights'], ['light', 'Satellite']]},
+        ],
+    },
+    alerts: {
+        description: 'Active watches, warnings, and advisories from the US National Weather ' +
+            'Service (api.weather.gov). Coverage is the United States and its territories; ' +
+            'other countries are not covered yet. Only the coordinates of the city you ' +
+            'choose are sent, with the Widgetry project user agent. Alerts are checked ' +
+            'about every 15 minutes and never more often than the service allows.',
+        rows: [
+            place,
+            {key: 'notify', kind: 'switch', label: 'Notify for new alerts'},
+            {key: 'notify_severity', kind: 'choice', label: 'Notification threshold',
+                choices: [
+                    ['moderate', 'Moderate and higher'],
+                    ['severe', 'Severe and higher'],
+                    ['extreme', 'Extreme only'],
+                ]},
         ],
     },
     command: {

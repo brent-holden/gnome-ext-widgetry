@@ -14,11 +14,13 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {cardDescription, highContrast, readingOrder, stackTarget, stepFocus, targetLabel} from '../lib/a11y.js';
+import {observeAlerts} from '../lib/alerts.js';
 import {ArtLoader} from '../lib/art.js';
 import {BackdropManager} from '../lib/backdrop.js';
 import {actionAtFor, actionTargetsFor} from '../lib/cards.js';
 import {ClipboardHistory} from '../lib/clipboard.js';
 import {MAX_CONFIG_BYTES, defaultConfig, normalizeConfig, onlyPositionsChanged} from '../lib/config.js';
+import {Notifier} from '../lib/notifier.js';
 import {CONFIGURATOR_INTERFACE, CONFIGURATOR_PATH,
     CONFIGURATOR_PREFS_NAME} from '../lib/editorlink.js';
 import {decodeText, queryInfoAsync} from '../lib/io.js';
@@ -100,8 +102,13 @@ export class Desktop {
         this._actors = new Map();
         this._weather = new WeatherService(() => this._refreshType('weather'));
         this._providers = new Providers(type => this._refreshType(type));
+        this._notifier = new Notifier({
+            notify: (title, body) => this._notify(title, body),
+            cancellable: this._cancellable,
+        });
         this._online = new Online(type => this._refreshType(type), {
             command: (argv, timeout) => this._providers.run(argv, timeout),
+            onAlerts: (widget, alerts) => this._observeAlerts(widget, alerts),
         });
         this._art = new ArtLoader(() => this._refreshType('now_playing'));
         this._photoArt = new ArtLoader(() => {
@@ -284,6 +291,8 @@ export class Desktop {
         this._providers = null;
         this._online.destroy();
         this._online = null;
+        this._notifier.destroy();
+        this._notifier = null;
         this._art.destroy();
         this._art = null;
         this._photoArt.destroy();
@@ -1087,6 +1096,12 @@ export class Desktop {
                 this._clipboard.clear();
         }
         this._scene.update(entry);
+    }
+
+    _observeAlerts(widget, alerts) {
+        if (!this._notifier || this._destroyed)
+            return Promise.resolve([]);
+        return observeAlerts(this._notifier, widget, alerts);
     }
 
     _notify(title, body) {
