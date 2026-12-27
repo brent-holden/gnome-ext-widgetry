@@ -23,6 +23,11 @@ import {Providers, Throttle} from './providers.js';
 import * as radar from './radar.js';
 import {formatFixed} from './stats.js';
 import * as sources from './sources.js';
+import {
+    TIDES_CACHE_SECONDS, TIDES_RETRY_SECONDS, detectDstPolicy, parsePredictions,
+    parseStation, predictionError, predictionsUrl, predictionWindow,
+    stationMetadataUrl, tideCacheKey,
+} from './tides.js';
 import {USER_AGENT} from './weather.js';
 import {openMeteo} from './weatherproviders.js';
 
@@ -241,6 +246,8 @@ export class Online {
         this._radarImages = new Map(); // radar cache key -> {time, path} of the newest image
         this._alertPacing = new Map(); // alert cache key -> total interval from response cache headers
         this._alertObservations = new Map(); // widget id -> last observed fetch/settings
+        this._tideStations = new Map(); // NOAA station id -> static station metadata
+        this._tideRetry = new Map(); // tide cache key -> earliest transient retry
         this._factor = 1;
         this._cancellable = new Gio.Cancellable();
         this._session = null;
@@ -261,6 +268,8 @@ export class Online {
         this._session?.abort();
         this._session = null;
         this._alertObservations.clear();
+        this._tideStations.clear();
+        this._tideRetry.clear();
         this._commandProviders?.destroy();
         this._commandProviders = null;
         this._onUpdate = null;
@@ -289,6 +298,8 @@ export class Online {
         const pacing = this._alertPacing.get(key);
         if (pacing && pacing.next_at > now())
             return;
+        if (key.startsWith('tides:'))
+            this._tideRetry.delete(key);
         this._throttle.expire(key);
     }
 
@@ -455,6 +466,188 @@ export class Online {
         }, interval);
         this._observeAlerts(widget, key, data);
         return data;
+    }
+
+    async _tideStation(station) {
+        const cached = this._tideStations.get(station);
+        if (cached)
+            return cached;
+        const [status, body] = await this._fetch(stationMetadataUrl(station));
+        if (!ok(status))
+            return null;
+        const parsed = parseStation(body);
+        if (parsed)
+            this._tideStations.set(station, parsed);
+        return parsed;
+    }
+
+    _tideFailure(code) {
+        return {
+            ...failure(code), updated_at: now(),
+            cache: {interval: TIDES_CACHE_SECONDS, daily: true},
+        };
+    }
+
+    // Successful predictions are cached for the day, but a transient failure
+    // must not be: retry it after TIDES_RETRY_SECONDS while keeping the daily
+    // throttle for good data.
+    _tideData(key, widget, producer) {
+        const cached = this._get(key, widget, producer, TIDES_CACHE_SECONDS);
+        if (cached?.error) {
+            const moment = now();
+            const retryAt = this._tideRetry.get(key) ?? 0;
+            if (moment >= retryAt) {
+                this._tideRetry.set(key, moment + TIDES_RETRY_SECONDS);
+                this._throttle.expire(key);
+                return this._get(key, widget, producer, TIDES_CACHE_SECONDS);
+            }
+        } else if (cached) {
+            this._tideRetry.delete(key);
+        }
+        return cached;
+    }
+
+    // Fallback when station metadata is unavailable: GMT predictions with a
+    // UTC display zone. Valid predictions still render.
+    async _tideGmt(station, common) {
+        const [hiloReply, hourlyReply] = await Promise.all([
+            this._fetch(predictionsUrl(station, {...common, timeZone: 'gmt', interval: 'hilo'})),
+            this._fetch(predictionsUrl(station, {...common, timeZone: 'gmt', interval: 'h'})),
+        ]);
+        const [status, body] = hiloReply;
+        // CO-OPS reports unknown stations and missing products in an error
+        // body, sometimes with HTTP 400/404, so read it before the status.
+        const error = predictionError(body);
+        if (error)
+            return this._tideFailure(error);
+        if (!ok(status)) {
+            const code = status === null ? 'unreachable'
+                : status === 404 ? 'no-station'
+                    : status === 429 ? 'rate-limited'
+                        : status >= 500 ? 'provider-error' : 'bad-reply';
+            return this._tideFailure(code);
+        }
+        const events = parsePredictions(body);
+        if (events === null)
+            return this._tideFailure('bad-reply');
+        if (!events.length)
+            return this._tideFailure('no-data');
+        let hourly = [];
+        if (ok(hourlyReply?.[0])) {
+            const parsed = parsePredictions(hourlyReply[1]);
+            if (Array.isArray(parsed))
+                hourly = parsed;
+        }
+        const fallbackStation = {
+            id: station, name: `Station ${station}`, state: '',
+            latitude: null, longitude: null, timeZone: 'UTC',
+            utcOffsetHours: 0, observesDst: false, dstPolicy: 'none',
+            dstDeltaSeconds: 0, fallback: true,
+        };
+        return {
+            station: fallbackStation,
+            events,
+            hourly,
+            units: common.units,
+            datum: common.datum,
+            updated_at: now(),
+            cache: {interval: TIDES_CACHE_SECONDS, daily: true},
+        };
+    }
+
+    _tides(widget, options) {
+        const station = typeof options.station === 'string' ? options.station.trim() : '';
+        if (!station)
+            return null;
+        if (offline()) {
+            return {
+                ...failure('offline'),
+                cache: {interval: TIDES_CACHE_SECONDS, daily: true},
+            };
+        }
+        const moment = now();
+        const day = new Date(moment * 1000).toISOString().slice(0, 10);
+        const key = `tides:${tideCacheKey(station, options.tide_units, options.datum, day)}`;
+        const producer = async () => {
+            const units = options.tide_units === 'metric' ? 'metric' : 'english';
+            const datum = options.datum || 'MLLW';
+            const window = predictionWindow(moment);
+            const common = {units, datum, begin: window.begin, end: window.end};
+            try {
+                // Metadata is static and shared by every card for the station;
+                // predictions are the daily cache entry.
+                const stationInfo = await this._tideStation(station);
+                if (!stationInfo || stationInfo.fallback)
+                    return await this._tideGmt(station, common);
+                // lst is local standard time (never DST) and gives an
+                // unambiguous epoch. lst_ldt is NOAA's own DST-aware local
+                // product; comparing the two reveals whether this station
+                // actually observes daylight time, regardless of observedst.
+                const [standardReply, daylightReply, hourlyReply] = await Promise.all([
+                    this._fetch(predictionsUrl(station, {
+                        ...common, timeZone: 'lst', interval: 'hilo',
+                    })),
+                    this._fetch(predictionsUrl(station, {
+                        ...common, timeZone: 'lst_ldt', interval: 'hilo',
+                    })),
+                    this._fetch(predictionsUrl(station, {
+                        ...common, timeZone: 'lst', interval: 'h',
+                    })),
+                ]);
+                const [status, body] = standardReply;
+                const error = predictionError(body);
+                if (error)
+                    return this._tideFailure(error);
+                if (!ok(status)) {
+                    const code = status === null ? 'unreachable'
+                        : status === 404 ? 'no-station'
+                            : status === 429 ? 'rate-limited'
+                                : status >= 500 ? 'provider-error' : 'bad-reply';
+                    return this._tideFailure(code);
+                }
+                const events = parsePredictions(body, {timeZone: 'lst', station: stationInfo});
+                if (events === null)
+                    return this._tideFailure('bad-reply');
+                if (!events.length)
+                    return this._tideFailure('no-data');
+                let dstPolicy = stationInfo.dstPolicy ?? 'none';
+                let dstDeltaSeconds = stationInfo.dstDeltaSeconds ?? 3600;
+                if (ok(daylightReply?.[0])) {
+                    const daylightEvents = parsePredictions(daylightReply[1]);
+                    const detection = detectDstPolicy(events, daylightEvents ?? []);
+                    if (detection.known) {
+                        dstPolicy = detection.observesDst ? 'us' : 'none';
+                        dstDeltaSeconds = detection.dstDeltaSeconds;
+                    }
+                }
+                const effectiveStation = {
+                    ...stationInfo,
+                    dstPolicy,
+                    dstDeltaSeconds,
+                    observesDst: dstPolicy === 'us',
+                };
+                let hourly = [];
+                if (ok(hourlyReply?.[0])) {
+                    const parsed = parsePredictions(hourlyReply[1], {
+                        timeZone: 'lst', station: effectiveStation,
+                    });
+                    if (Array.isArray(parsed))
+                        hourly = parsed;
+                }
+                return {
+                    station: effectiveStation,
+                    events,
+                    hourly,
+                    units,
+                    datum,
+                    updated_at: now(),
+                    cache: {interval: TIDES_CACHE_SECONDS, daily: true},
+                };
+            } catch (_error) {
+                return this._tideFailure('unreachable');
+            }
+        };
+        return this._tideData(key, widget, producer);
     }
 
     _radar(widget, options) {

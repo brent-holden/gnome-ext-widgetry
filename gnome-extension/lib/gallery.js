@@ -44,7 +44,7 @@ export const LEGACY_CATEGORIES = [
 // Post-oracle types only. Entries use the same [id, label, types] shape; use
 // an existing id to join a group, or a new unique id/label for a new group.
 export const EXTRA_CATEGORIES = [
-    ['outdoors', 'Weather & Sky', ['alerts']],
+    ['outdoors', 'Weather & Sky', ['alerts', 'tides']],
 ];
 
 export const CATEGORIES = mergeCategories(LEGACY_CATEGORIES, EXTRA_CATEGORIES);
@@ -104,6 +104,7 @@ export const LEGACY_KEYWORDS = {
 // Post-oracle search words, keyed by type.
 export const EXTRA_KEYWORDS = {
     alerts: 'nws severe weather warning watch advisory storm tornado hurricane flood notification',
+    tides: 'noaa tide high low water coastal ocean station surf beach',
 };
 
 export const KEYWORDS = {...LEGACY_KEYWORDS, ...EXTRA_KEYWORDS};

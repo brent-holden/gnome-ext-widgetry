@@ -8,6 +8,10 @@ import {moonPhase, sunTimes} from './astro.js';
 import {pluginModel} from './plugins.js';
 import {roundHalfEven, formatBytes, formatFixed} from './stats.js';
 import {
+    NOAA_LOOKUP_URL, formatTideHeight, formatTideTime, nextTides, stationPageUrl,
+    stationZoneLabel, tideCurve,
+} from './tides.js';
+import {
     LEAGUES, MILESTONES, TRANSIT, aqiCategory, auroraOutlook, distanceKm, fileUri, formatCoordinate,
     groupDigits, hostOf, parseParcel, pickPhoto, pollenLevel, RADAR_CREDIT, radarPageUrl, stargazingLabel,
 } from './sources.js';
@@ -16,7 +20,7 @@ export const LIVE_TYPES = new Set([
     'stocks', 'rss', 'server_status', 'air_quality', 'sports', 'iss', 'stargazing',
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole', 'syncthing', 'email',
     'packages', 'tasks', 'backup', 'pomodoro', 'clipboard', 'photo', 'plugin',
-    'radar', 'alerts',
+    'radar', 'alerts', 'tides',
 ]);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MINUS = '−';
@@ -887,6 +891,87 @@ const BUILDERS = {
             layout: 'photo', artPath: data.path ?? null, value: 'Radar unavailable',
             caption: `${location} · ${ago(moment - (data.time ?? moment))}`,
             marker: true, credit: RADAR_CREDIT, link,
+        };
+    },
+
+    tides(options, now, data, clockFormat) {
+        const stationId = typeof options.station === 'string' ? options.station.trim() : '';
+        const stationLink = stationId ? stationPageUrl(stationId) : NOAA_LOOKUP_URL;
+        if (!stationId) {
+            return {
+                layout: 'big', value: 'Choose a station',
+                primary: 'Enter a NOAA tide station ID in Widgetry', link: NOAA_LOOKUP_URL,
+            };
+        }
+        if (data === null || data === undefined)
+            return {layout: 'list', rows: [], empty: 'Loading NOAA tide predictions…', link: stationLink};
+        if (data.error) {
+            const messages = {
+                'no-station': ['Unknown station', `NOAA does not know station ${stationId}`],
+                'no-data': ['No predictions', 'NOAA has no tide predictions for this station and datum'],
+                'offline': ['Offline', 'Reconnect to load NOAA tide predictions'],
+                'unreachable': ['Offline', "Can't reach NOAA tide predictions"],
+                'rate-limited': ['Rate limited', 'NOAA asked Widgetry to slow down'],
+                'provider-error': ['Service unavailable', 'NOAA is having trouble'],
+                'bad-reply': ['Unexpected reply', "NOAA sent something Widgetry can't read"],
+                'not-found': ['Unknown station', `NOAA does not know station ${stationId}`],
+            };
+            const [value, primary] = messages[data.error] ?? ['Error', 'NOAA tide request failed'];
+            return {layout: 'big', value, primary, link: stationLink};
+        }
+        const moment = now.getTime() / 1000;
+        const units = data.units === 'metric' ? 'metric' : 'english';
+        const station = data.station ?? {
+            id: stationId, name: '', timeZone: 'UTC', utcOffsetHours: 0,
+            observesDst: false, fallback: true,
+        };
+        const upcoming = nextTides(data.events, moment);
+        const next = upcoming.nextHigh && (!upcoming.nextLow || upcoming.nextHigh.at <= upcoming.nextLow.at)
+            ? upcoming.nextHigh : upcoming.nextLow;
+        if (!next) {
+            return {
+                layout: 'big', value: 'No tides',
+                primary: 'No upcoming high/low predictions in this NOAA response',
+                link: stationLink,
+            };
+        }
+        const other = next === upcoming.nextHigh ? upcoming.nextLow : upcoming.nextHigh;
+        const twelve = clockFormat === '12h';
+        const state = upcoming.state === 'rising' ? 'Rising'
+            : upcoming.state === 'falling' ? 'Falling' : 'Steady';
+        const nextLabel = next.type === 'H' ? 'High' : 'Low';
+        const nextZone = stationZoneLabel(station, next.at);
+        const otherZone = other ? stationZoneLabel(station, other.at) : nextZone;
+        // High and low can fall on opposite sides of a DST transition. Label
+        // each time with its own zone when they differ; otherwise keep the
+        // compact shared-zone form.
+        const splitZones = other !== null && nextZone !== otherZone;
+        const nextText = `${nextLabel} ${formatTideTime(next.at, station, moment, twelve)}` +
+            (splitZones ? ` ${nextZone}` : '');
+        const otherText = other
+            ? `${other.type === 'H' ? 'High' : 'Low'} ${formatTideTime(other.at, station, moment, twelve)} ` +
+                formatTideHeight(other.value, units) + (splitZones ? ` ${otherZone}` : '')
+            : '';
+        const secondary = [nextText, otherText, data.datum || 'MLLW', splitZones ? '' : nextZone]
+            .filter(Boolean).join(' · ');
+        // The latency layout's sparkline is reused for the optional curve. Its
+        // scale is relative, so normalize the 24 hourly heights to 0..100.
+        const curve = tideCurve(data.hourly, moment, 24);
+        const values = curve.map(entry => entry.value);
+        let history = [];
+        if (values.length >= 2) {
+            const low = Math.min(...values);
+            const span = Math.max(0.001, Math.max(...values) - low);
+            history = values.map(value => (value - low) / span * 100);
+        }
+        return {
+            layout: 'latency',
+            value: formatTideHeight(next.value, units),
+            primary: state,
+            secondary,
+            history,
+            showGraph: options.show_curve !== false && history.length >= 2,
+            link: stationLink,
         };
     },
 

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "family": "tides",
+  "provider": "NOAA CO-OPS api.tidesandcurrents.noaa.gov",
+  "provenance": {
+    "kind": "recorded",
+    "source": "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter and /mdapi/prod/webapi/stations",
+    "station": "9414290 San Francisco, CA; 1612340 Honolulu, HI; 1612401 Pearl Harbor, HI (reports observedst=true but has no DST)",
+    "date": "2026-12-27",
+    "notes": "Recorded public NOAA responses for the 2026 DST transitions (March 8 spring-forward, November 1 fall-back) and for July lst/lst_ldt comparisons. Prediction times are GMT unless the filename says local/lst/lst_ldt. no-data.json and empty.json are synthetic edge cases using the documented CO-OPS error/empty shape. No tokens, private hostnames, or home coordinates. Live smoke evidence is in the phase run directory, not in fixtures."
+  },
+  "files": {
+    "station.json": "Station metadata for 9414290: PST, timezonecorr -8, observedst true.",
+    "station-honolulu.json": "Station metadata for 1612340: HAST, timezonecorr -10, observedst false.",
+    "station-pearl-harbor.json": "Station metadata for 1612401: HAST, timezonecorr -10, observedst true despite no DST; the blocking regression case.",
+    "spring-dst.json": "High/low predictions in GMT across the 2026-03-08 US spring-forward transition.",
+    "spring-dst-local.json": "The same product with time_zone=lst_ldt; local clock times reflect PST/PDT.",
+    "spring-dst-lst.json": "High/low predictions in local standard time across the spring-forward window; used to prove the low is PDT while the high is PST.",
+    "spring-dst-lst-ldt.json": "High/low predictions in local standard/daylight time across the spring-forward window.",
+    "fall-dst.json": "High/low predictions in GMT across the 2026-11-01 US fall-back transition.",
+    "fall-dst-lst.json": "High/low predictions in local standard time across the fall-back window.",
+    "fall-dst-lst-ldt.json": "High/low predictions in local standard/daylight time across the fall-back window; pre-transition events differ from lst by one hour.",
+    "hourly-spring-dst.json": "Hourly GMT heights for the spring-forward day, used for the 24-hour curve.",
+    "hourly-spring-lst.json": "Hourly local-standard-time heights for the spring-forward day.",
+    "summer-lst.json": "San Francisco July high/low in local standard time (UTC-8, no DST).",
+    "summer-lst-ldt.json": "San Francisco July high/low in local standard/daylight time (UTC-7); differs from lst by one hour.",
+    "pearl-harbor-lst.json": "Pearl Harbor July high/low in local standard time.",
+    "pearl-harbor-lst-ldt.json": "Pearl Harbor July high/low in lst_ldt; identical to lst, proving no DST despite observedst=true.",
+    "pearl-harbor-gmt.json": "Pearl Harbor July high/low in GMT; the 10:21 low is 00:21 HAST, not 01:21.",
+    "predictions-metric.json": "High/low predictions with units=metric (meters).",
+    "invalid-station.json": "CO-OPS error body for station 0000000; maps to the unknown-station state.",
+    "no-data.json": "CO-OPS no-data error body; maps to the no-predictions state.",
+    "empty.json": "A successful response with no prediction entries; maps to the no-predictions state."
+  }
+}

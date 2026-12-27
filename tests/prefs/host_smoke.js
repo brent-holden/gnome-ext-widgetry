@@ -1118,7 +1118,7 @@ async function galleryPreview(editor) {
         'search did not filter rows');
     // Category labels come from the combined CATEGORIES source, so a label
     // query must return exactly that group and filter the rows to match.
-    const outdoors = ['weather', 'wind', 'air_quality', 'radar', 'sky', 'stargazing', 'iss', 'alerts'];
+    const outdoors = ['weather', 'wind', 'air_quality', 'radar', 'sky', 'stargazing', 'iss', 'alerts', 'tides'];
     check(JSON.stringify(addDialog.search('Weather & Sky')) === JSON.stringify(outdoors),
         'category-label search failed');
     check(types.every(type => addDialog.rows[type].visible === outdoors.includes(type)),

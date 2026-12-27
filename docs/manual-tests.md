@@ -28,7 +28,7 @@ config and its exact type list, the allowed model layouts for every catalog
 type, and the generated files written by `tests/shell/make-coverage.js`.
 `tests/js/shellconfig.test.js` runs before GNOME Shell starts, so a missing
 type, config, or layout fails immediately; the manifest's coverage union must
-equal `config.js` `WIDGET_TYPES` (49 types today).
+equal `config.js` `WIDGET_TYPES` (50 types today).
 It leaves `desktop.png` (a screenshot of the main config's widgets),
 `shell.log`, `timing.txt` (per-callback p95 and maximum) and `result.json` in
 `dist/phase0a/harness/`. Look at the screenshot after visual changes.
@@ -185,6 +185,19 @@ any other extension's settings window first (one prefs window per host).
       and confirm the first sync is silent while a later new alert notifies
       once; a cancelled/expired alert disappears; repeated refreshes do not
       poll faster than the response cache headers allow.
+- [ ] Tides: add the card, use the NOAA station lookup link, and enter a valid
+      station (for example 9414290); verify the next high and low times and
+      heights, the rising/falling state, feet/meters, and the datum choice;
+      confirm times follow the station's local standard/daylight clock across
+      a DST change rather than the computer's timezone; toggle the 24-hour
+      curve; click through to the NOAA station page; enter an invalid station
+      and a station/datum with no predictions and confirm distinct states; go
+      offline and confirm an offline state rather than stale predictions;
+      confirm repeated automatic refreshes and a second card with the same
+      station, units, and datum do not fetch again until the daily cache
+      rolls over; use the card's manual refresh action and confirm it forces
+      a new request; after a transient provider failure, confirm the card
+      retries on its own within about five minutes.
 - [ ] Network Performance: router, Internet, and a custom host; unplug or
       disable Wi-Fi and confirm loss and "Offline"; a VPN with no router.
 - [ ] Now Playing with Spotify, Firefox, and a local player; pause, seek, and

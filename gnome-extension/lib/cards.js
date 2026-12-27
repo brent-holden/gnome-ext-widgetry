@@ -74,8 +74,14 @@ export const REFRESHABLE = new Set([...LIVE_TYPES].filter(type =>
 // shown as out of date.
 export function isStale(widget, data, now) {
     const updated = data && typeof data === 'object' ? data.updated_at : null;
-    return typeof updated === 'number' &&
-        now.getTime() / 1000 - updated > Math.max(3 * widget.refresh, 900);
+    if (typeof updated !== 'number')
+        return false;
+    // Providers that cache for a known interval (for example daily tide
+    // predictions) are not stale merely because the card redraws often.
+    const cached = Number(data?.cache?.interval);
+    const freshness = Number.isFinite(cached) && cached > 0
+        ? Math.max(3 * widget.refresh, cached) : Math.max(3 * widget.refresh, 900);
+    return now.getTime() / 1000 - updated > freshness;
 }
 
 export function cardModel(widget, snapshot, history, now, data, clockFormat) {

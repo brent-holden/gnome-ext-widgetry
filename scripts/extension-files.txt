@@ -34,6 +34,7 @@ lib/sources.js
 lib/stats.js
 lib/store.js
 lib/template.js
+lib/tides.js
 lib/units.js
 lib/version.js
 lib/weather.js

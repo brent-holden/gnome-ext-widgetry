@@ -89,6 +89,15 @@ GNOME's screenshot tool.
   expired alerts are removed. Desktop notifications are off by default;
   `$XDG_STATE_HOME/widgetry/notifications.json` stores only opaque hashes and
   timestamps for deduplication, never alert text or coordinates.
+- **Tides.** The optional NOAA tides card sends the configured station ID,
+  units, and datum to `api.tidesandcurrents.noaa.gov` with the project user
+  agent. No key or account is used, and no coordinates are sent. Station
+  metadata and matching `lst`/`lst_ldt` predictions are fetched from the same
+  NOAA host to determine the station's actual standard/daylight offset; the
+  `observedst` flag alone is not trusted. Successful predictions are cached
+  in memory for the day (transient failures retry after about five minutes);
+  there is no coordinate-bearing tide cache file. Clicking opens the NOAA
+  station page in the browser.
 - **Network Performance (ping).** One `ping -c 1 -n -W 2 -- <host>` per
   refresh to the default router (stays on the LAN), Cloudflare `1.1.1.1` if
   the user picks Internet, or a validated user host. No shell; the host can
