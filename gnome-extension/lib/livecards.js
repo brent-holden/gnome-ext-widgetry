@@ -5,6 +5,7 @@
 
 import {SEVERITY_RANK, activeAlerts} from './alerts.js';
 import {moonPhase, sunTimes} from './astro.js';
+import {countdownModel} from './countdown.js';
 import {pluginModel} from './plugins.js';
 import {roundHalfEven, formatBytes, formatFixed} from './stats.js';
 import {
@@ -15,12 +16,13 @@ import {
     LEAGUES, MILESTONES, TRANSIT, aqiCategory, auroraOutlook, distanceKm, fileUri, formatCoordinate,
     groupDigits, hostOf, parseParcel, pickPhoto, pollenLevel, RADAR_CREDIT, radarPageUrl, stargazingLabel,
 } from './sources.js';
+import {trashModel} from './trash.js';
 
 export const LIVE_TYPES = new Set([
     'stocks', 'rss', 'server_status', 'air_quality', 'sports', 'iss', 'stargazing',
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole', 'syncthing', 'email',
     'packages', 'tasks', 'backup', 'pomodoro', 'clipboard', 'photo', 'plugin',
-    'radar', 'alerts', 'tides',
+    'radar', 'alerts', 'tides', 'countdown', 'trash',
 ]);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MINUS = '−';
@@ -1029,5 +1031,13 @@ const BUILDERS = {
             headlineDetail: `${severe ? `${severe} severe · ` : ''}${checked(now, data)}`,
             headlineGood: severe === 0,
         };
+    },
+
+    countdown(options, now, _data, clockFormat) {
+        return countdownModel(options, now, clockFormat);
+    },
+
+    trash(options, now, data, clockFormat) {
+        return trashModel(options, data, now, clockFormat);
     },
 };

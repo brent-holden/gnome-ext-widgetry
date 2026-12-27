@@ -3,7 +3,8 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import {
-    LatestWriter, ensurePrivateDir, listDirAsync, readTextAsync, writePrivateAsync,
+    LatestWriter, ensurePrivateDir, listDirAsync, readTextAsync, readTextPrefixAsync,
+    writePrivateAsync,
 } from '../../gnome-extension/lib/io.js';
 import {WeatherService, cacheKey} from '../../gnome-extension/lib/weather.js';
 import {assert, assertEqual, describe, it} from './harness.js';
@@ -42,6 +43,64 @@ describe('io helpers', () => {
             assertEqual(await readTextAsync(`${directory}/missing`), null);
             assertEqual(await listDirAsync(directory), ['x.json']);
             assertEqual(await listDirAsync(`${root}/nope`), []);
+        } finally {
+            remove(root);
+        }
+    });
+
+    it('reads only a bounded prefix and reports truncation', async () => {
+        const root = scratch();
+        try {
+            const path = `${root}/large.txt`;
+            await writePrivateAsync(path, 'abcdefghij');
+            assertEqual(await readTextPrefixAsync(path, 4),
+                {text: 'abcd', truncated: true});
+            assertEqual(await readTextPrefixAsync(path, 100),
+                {text: 'abcdefghij', truncated: false});
+            assertEqual(await readTextPrefixAsync(`${root}/missing`, 4), null);
+        } finally {
+            remove(root);
+        }
+    });
+
+    it('keeps reading when a source returns short chunks', async () => {
+        const root = scratch();
+        const path = `${root}/pipe`;
+        const [made] = GLib.spawn_sync(
+            null, ['mkfifo', path], null, GLib.SpawnFlags.SEARCH_PATH, null);
+        assert(made, 'mkfifo');
+        try {
+            const file = Gio.File.new_for_path(path);
+            const bytes = text => GLib.Bytes.new(new TextEncoder().encode(text));
+            const writer = new Promise((resolve, reject) => {
+                file.append_to_async(
+                    Gio.FileCreateFlags.NONE, GLib.PRIORITY_DEFAULT, null,
+                    (source, result) => {
+                        let output;
+                        try {
+                            output = source.append_to_finish(result);
+                        } catch (error) {
+                            reject(error);
+                            return;
+                        }
+                        output.write_bytes_async(
+                            bytes('abc'), GLib.PRIORITY_DEFAULT, null, () => {
+                                GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
+                                    output.write_bytes_async(
+                                        bytes('defghij'), GLib.PRIORITY_DEFAULT, null,
+                                        () => output.close_async(
+                                            GLib.PRIORITY_DEFAULT, null, () => resolve()));
+                                    return GLib.SOURCE_REMOVE;
+                                });
+                            });
+                    });
+            });
+            const result = await Promise.race([
+                Promise.all([readTextPrefixAsync(path, 4), writer])
+                    .then(([answer]) => answer),
+                sleep(3000).then(() => 'timeout'),
+            ]);
+            assertEqual(result, {text: 'abcd', truncated: true});
         } finally {
             remove(root);
         }

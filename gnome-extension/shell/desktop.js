@@ -20,7 +20,9 @@ import {BackdropManager} from '../lib/backdrop.js';
 import {actionAtFor, actionTargetsFor} from '../lib/cards.js';
 import {ClipboardHistory} from '../lib/clipboard.js';
 import {MAX_CONFIG_BYTES, defaultConfig, normalizeConfig, onlyPositionsChanged} from '../lib/config.js';
+import {hasNotifyingEvents, observeCountdown} from '../lib/countdown.js';
 import {Notifier} from '../lib/notifier.js';
+import {TrashCalendar, observeTrash, trashOccurrences} from '../lib/trash.js';
 import {CONFIGURATOR_INTERFACE, CONFIGURATOR_PATH,
     CONFIGURATOR_PREFS_NAME} from '../lib/editorlink.js';
 import {decodeText, queryInfoAsync} from '../lib/io.js';
@@ -124,6 +126,10 @@ export class Desktop {
             clipboard: shellClipboard(), watch: watchClipboard,
             onChange: () => this._refreshType('clipboard'),
         });
+        this._trashCalendar = new TrashCalendar(() => {
+            this._refreshType('trash');
+            this._observeLocal();
+        });
         this._calendar = new ShellCalendar(() => {
             this._refreshType('calendar');
             this._refreshType('next_meeting');
@@ -133,7 +139,7 @@ export class Desktop {
             online: this._online, weather: this._weather, calendar: this._calendar,
             art: path => this._art.surface(path), clockFormat: () => this._clockFormat(), timer,
             timers: this._timers, clipboard: this._clipboard, photos: this._photos,
-            photoArt: path => this._photoArt.surface(path),
+            photoArt: path => this._photoArt.surface(path), trash: this._trashCalendar,
             onUpdate: entry => this._entryUpdated(entry),
         });
         this._paused = false;
@@ -156,6 +162,7 @@ export class Desktop {
         this._stackRotation = new Map();
         this._stackHidden = new Set();
         this._stackTimer = 0;
+        this._localObserveAt = 0;
         this._dragGrab = null;
         this._dragMotionId = 0;
         this._dragReleaseId = 0;
@@ -219,6 +226,9 @@ export class Desktop {
                 if (this._config)
                     this._timers.check(this._config.widgets);
                 this._rotateStacks();
+                this._localObserveAt++;
+                if (this._localObserveAt % 15 === 0)
+                    this._observeLocal();
                 return GLib.SOURCE_CONTINUE;
             });
 
@@ -299,6 +309,8 @@ export class Desktop {
         this._photoArt = null;
         this._photos.destroy();
         this._photos = null;
+        this._trashCalendar.destroy();
+        this._trashCalendar = null;
         this._timers.destroy();
         this._timers = null;
         this._clipboard.destroy();
@@ -423,6 +435,7 @@ export class Desktop {
             this._reposition();
         else
             this._rebuild();
+        this._observeLocal();
     }
 
     // -- Configurator presence ------------------------------------------
@@ -1102,6 +1115,44 @@ export class Desktop {
         if (!this._notifier || this._destroyed)
             return Promise.resolve([]);
         return observeAlerts(this._notifier, widget, alerts);
+    }
+
+    // Countdown and trash notifications are local: no fetch, no coordinates,
+    // only the configured events/rules (and a locally read ICS file).
+    _observeLocal() {
+        if (!this._notifier || !this._trashCalendar || this._destroyed || !this._config)
+            return;
+        const now = new Date();
+        const moment = now.getTime() / 1000;
+        for (const widget of this._config.widgets) {
+            if (!widget.enabled)
+                continue;
+            try {
+                if (widget.type === 'countdown') {
+                    // No notify flag means no parsing, sync, or state write.
+                    if (!hasNotifyingEvents(widget.options.events))
+                        continue;
+                    const pending = observeCountdown(this._notifier, widget, now);
+                    pending?.catch?.(() => {});
+                } else if (widget.type === 'trash') {
+                    // Notifications are opt-in; do not read/expand an ICS file
+                    // or touch the notifier for the default-off case.
+                    if (widget.options.notify !== true)
+                        continue;
+                    const data = this._trashCalendar.data(widget);
+                    if (widget.options.ics_file && data === null)
+                        continue; // wait for the local calendar read
+                    // Only today/tomorrow can trigger a reminder; avoid the
+                    // eight-year ICS horizon used by the card.
+                    const occurrences = trashOccurrences(
+                        widget.options, data?.events ?? [], moment, 16, 3);
+                    const pending = observeTrash(this._notifier, widget, occurrences, now);
+                    pending?.catch?.(() => {});
+                }
+            } catch (_error) {
+                // Notifications are best-effort and must not affect the Shell.
+            }
+        }
     }
 
     _notify(title, body) {

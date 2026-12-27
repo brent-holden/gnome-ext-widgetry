@@ -213,6 +213,36 @@ describe('Notifier baselines and dedupe', () => {
     });
 });
 
+describe('Notifier write elision', () => {
+    it('saves only when sync actually changes state', async () => {
+        const store = memoryStore();
+        let saves = 0;
+        let clock = NOW;
+        const notifier = new Notifier({
+            notify: () => {},
+            load: store.load,
+            save: state => { saves++; store.save(state); },
+            now: () => clock,
+        });
+        const options = {key: item => item, enabled: false};
+        await notifier.sync('scope', [], options);
+        assertEqual(saves, 1, 'baseline is persisted');
+        await notifier.sync('scope', [], options);
+        assertEqual(saves, 1, 'empty poll does not write');
+        clock += 10;
+        await notifier.sync('scope', [], options);
+        assertEqual(saves, 1, 'time alone does not write');
+        await notifier.sync('scope', ['a'], options);
+        assertEqual(saves, 2, 'a new item is persisted');
+        await notifier.sync('scope', ['a'], options);
+        assertEqual(saves, 2, 'an unchanged item does not write');
+        clock += 86400;
+        await notifier.sync('scope', ['a'], options);
+        assertEqual(saves, 3, 'seen refresh is rate-limited, not per-poll');
+        notifier.destroy();
+    });
+});
+
 describe('Notifier cooldown and state handling', () => {
     it('applies the per-key cooldown and allows a later reminder', async () => {
         const {shown, notifier, at} = setup({cooldown: 100});

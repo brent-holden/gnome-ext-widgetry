@@ -15,6 +15,7 @@ import {
 import {hasSecret, putSecret} from '../lib/credentials.js';
 import {OPTION_SPEC} from '../lib/optionspec.js';
 import {effectiveSettings, formatArgv, listPluginsSync, textSettingOk} from '../lib/plugins.js';
+import {RECORD_OPTIONS} from '../lib/records.js';
 import {readTextAsync} from '../lib/io.js';
 import {formatFixed, parseNetworkInterfaces} from '../lib/stats.js';
 import {ops} from '../lib/store.js';
@@ -453,6 +454,64 @@ export function optionsGroup(widget, ctx) {
                 interfaceHint(box, subtitle, ctx);
             }
             box.append(new Gtk.Frame({child: view}));
+            result.add(box);
+            break;
+        }
+        case 'records': {
+            const spec = RECORD_OPTIONS[row.key];
+            if (!spec)
+                break;
+            const label = new Gtk.Label({label: row.label, xalign: 0, css_classes: ['caption-heading']});
+            const view = new Gtk.TextView({
+                monospace: true, wrap_mode: Gtk.WrapMode.WORD_CHAR,
+                left_margin: 8, right_margin: 8, top_margin: 8, bottom_margin: 8,
+            });
+            view.update_property([Gtk.AccessibleProperty.LABEL], [row.label]);
+            const buffer = view.get_buffer();
+            buffer.set_text((options[row.key] || []).join('\n'), -1);
+            const error = new Gtk.Label({
+                xalign: 0, wrap: true, css_classes: ['caption', 'error'],
+            });
+            const hint = row.hint
+                ? new Gtk.Label({
+                    label: row.hint, xalign: 0, wrap: true,
+                    css_classes: ['caption', 'dim-label'],
+                })
+                : null;
+            buffer.connect('changed', () => ctx.later(`${id}:${row.key}`, () => {
+                const rawLines = buffer.get_text(
+                    buffer.get_start_iter(), buffer.get_end_iter(), false).split('\n');
+                const lines = [];
+                const problems = [];
+                rawLines.forEach((raw, index) => {
+                    const line = raw.trim();
+                    if (!line)
+                        return; // keep the original line number for errors
+                    lines.push(line);
+                    const problem = spec.validate(line);
+                    if (problem)
+                        problems.push(`Line ${index + 1}: ${problem}`);
+                });
+                if (lines.length > spec.max) {
+                    error.set_text(`At most ${spec.max} lines`);
+                    return;
+                }
+                if (problems.length) {
+                    // Keep the last valid configuration; the text stays in
+                    // the editor so the user can correct it.
+                    error.set_text(problems.join('\n'));
+                    return;
+                }
+                error.set_text('');
+                if (JSON.stringify(lines) !== JSON.stringify(ctx.current(id)?.options[row.key]))
+                    setOption(row.key, lines);
+            }));
+            const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 6});
+            box.append(label);
+            if (hint)
+                box.append(hint);
+            box.append(new Gtk.Frame({child: view}));
+            box.append(error);
             result.add(box);
             break;
         }

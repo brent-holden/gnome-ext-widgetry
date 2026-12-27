@@ -10,7 +10,7 @@ and human review (see "What remains blocked").
   exactly `scripts/extension-files.txt` (asserted by `tests/zip_check.sh`):
   no `cli/`, tests, schemas, caches or dotfiles.
 - `metadata.json`: UUID `widgetry@brent-holden.github.io`, `shell-version`
-  46-51, `version` 24, `version-name` "1.5.0", project URL. No
+  46-51, `version` 25, `version-name` "1.6.0", project URL. No
   `session-modes` (disabled on the lock screen) and no `settings-schema`.
   EGO assigns its own `version` integer on upload; `version-name` is what
   users see.
@@ -98,6 +98,16 @@ GNOME's screenshot tool.
   in memory for the day (transient failures retry after about five minutes);
   there is no coordinate-bearing tide cache file. Clicking opens the NOAA
   station page in the browser.
+- **Local countdowns and collection schedules.** Countdown events and Trash
+  rules/exceptions are stored in `config.json` as validated JSON lines and
+  never leave the machine. Trash can also read a municipal ICS **file** chosen
+  by the user; there is no calendar URL or network refresh. Parsed VEVENTs
+  (including local-time conversion, negative BYMONTHDAY, WKST, BYSETPOS, and
+  RECURRENCE-ID overrides) are cached in
+  the private `~/.cache/widgetry/trash` directory under a SHA-256 of the file
+  path, keyed by size and mtime with microseconds. Notifications are opt-in
+  and deduplicated; the shared notification state contains only opaque hashes
+  and timestamps, never event titles or schedule details.
 - **Network Performance (ping).** One `ping -c 1 -n -W 2 -- <host>` per
   refresh to the default router (stays on the LAN), Cloudflare `1.1.1.1` if
   the user picks Internet, or a validated user host. No shell; the host can
@@ -176,7 +186,7 @@ that read like LLM prompts. The author must be able to explain every line.
 Fixed (low-risk):
 
 - `metadata.json` description no longer points at "the Widgetry app";
-  `version` 24, `version-name` "1.5.0".
+  `version` 25, `version-name` "1.6.0".
 - Removed the CLI, the Python editor, packaging, and layout/Conky import; the
   extension is self-contained.
 - Comments in `extension.js`, `lib/approvals.js`, `lib/online.js` no longer

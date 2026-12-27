@@ -37,6 +37,81 @@ export function readTextAsync(path, cancellable = null) {
     });
 }
 
+// The first `maxBytes` of a file as text, plus whether it was truncated.
+// Reads at most maxBytes + 1 bytes from the stream, so a huge file is never
+// loaded whole just to enforce a size cap. GIO may satisfy a read request
+// with fewer bytes than asked for (a short read), so keep reading until the
+// cap is reached or the stream is at EOF. Resolves null on a read error.
+export function readTextPrefixAsync(path, maxBytes, cancellable = null) {
+    return new Promise(resolve => {
+        Gio.File.new_for_path(path).read_async(
+            GLib.PRIORITY_DEFAULT, cancellable, (source, result) => {
+                let stream;
+                try {
+                    stream = source.read_finish(result);
+                } catch (_error) {
+                    resolve(null);
+                    return;
+                }
+                const chunks = [];
+                let total = 0;
+                let finished = false;
+                const finish = answer => {
+                    if (finished)
+                        return;
+                    finished = true;
+                    stream.close_async(GLib.PRIORITY_LOW, null, () => {});
+                    resolve(answer);
+                };
+                const joined = () => {
+                    const all = new Uint8Array(total);
+                    let offset = 0;
+                    for (const chunk of chunks) {
+                        all.set(chunk, offset);
+                        offset += chunk.length;
+                    }
+                    return all;
+                };
+                const readMore = () => {
+                    const remaining = maxBytes + 1 - total;
+                    if (remaining <= 0) {
+                        finish({
+                            text: decodeText(joined().slice(0, maxBytes)),
+                            truncated: true,
+                        });
+                        return;
+                    }
+                    stream.read_bytes_async(
+                        remaining, GLib.PRIORITY_DEFAULT, cancellable,
+                        (input, bytesResult) => {
+                            let data;
+                            try {
+                                data = input.read_bytes_finish(bytesResult).get_data();
+                            } catch (_error) {
+                                finish(null);
+                                return;
+                            }
+                            if (!data || data.length === 0) {
+                                finish({text: decodeText(joined()), truncated: false});
+                                return;
+                            }
+                            chunks.push(data);
+                            total += data.length;
+                            if (total >= maxBytes + 1) {
+                                finish({
+                                    text: decodeText(joined().slice(0, maxBytes)),
+                                    truncated: true,
+                                });
+                                return;
+                            }
+                            readMore();
+                        });
+                };
+                readMore();
+            });
+    });
+}
+
 // Sorted entry names, or [] if the directory cannot be listed.
 export function listDirAsync(path, cancellable = null) {
     return new Promise(resolve => {

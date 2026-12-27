@@ -68,7 +68,7 @@ const startOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.ge
 // -- View models --------------------------------------------------------
 // Online cards whose data a click on the title fetches again.
 export const REFRESHABLE = new Set([...LIVE_TYPES].filter(type =>
-    !['pomodoro', 'clipboard', 'photo', 'next_meeting'].includes(type)));
+    !['pomodoro', 'clipboard', 'photo', 'next_meeting', 'countdown', 'trash'].includes(type)));
 
 // Data older than this many refresh intervals (and at least 15 minutes) is
 // shown as out of date.

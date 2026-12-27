@@ -87,7 +87,7 @@ mockup.
 
 ## What it can show
 
-Fifty widgets, plus community plugins:
+Fifty-two widgets, plus community plugins:
 
 ![Eleven more widgets on GNOME Shell 51](docs/more-widgets-dark.jpg)
 
@@ -117,6 +117,12 @@ Fifty widgets, plus community plugins:
   chance of seeing aurora
 - Next meeting: a countdown to your next calendar event, with progress while
   it runs
+- Countdown: important dates with days/hours remaining, optional yearly repeat
+  and links, and per-event notifications; one-shot events stay visible on
+  their day, then archive
+- Trash: collection days from weekly, every-other-week (anchored), or monthly
+  rules, holiday/exception dates, and an optional local municipal ICS file;
+  optional evening-before or morning-of notifications
 - Transit departures: the next departures from an MBTA or TfL stop, or from
   stops in many countries through Transitous; Settings links to each
   operator's stop-ID lookup
@@ -328,6 +334,8 @@ the online and account widgets below is read on this computer.
 | Severe Weather Alerts | [US National Weather Service](https://www.weather.gov/documentation/services-web-api) active alerts for the chosen point | The chosen city's coordinates (4 decimals), to api.weather.gov only. US and territories only |
 | Tides | [NOAA CO-OPS](https://tidesandcurrents.noaa.gov/) high/low and hourly predictions for the configured station | The NOAA station ID, units, and datum, to api.tidesandcurrents.noaa.gov only. No key or account |
 | Next Meeting | The same event list as Calendar | No |
+| Countdown | The local events you enter in Settings | No |
+| Trash | Local weekly/biweekly/monthly rules, exception dates, and an optional ICS file you choose | No. The ICS file is read from disk, never from a URL |
 | Stocks | [Yahoo Finance](https://finance.yahoo.com)'s chart API | The ticker symbols you entered |
 | News Feeds | Each feed address you entered | A request to each feed's site |
 | Server Status | An HTTP request to each address you entered | A request to each address |
@@ -467,6 +475,44 @@ or territorial station that offers tide predictions.
 - **Failures are distinct**: an unknown station, a station without predictions
   for the chosen datum, an empty response, offline mode, and provider errors
   each have their own state. Clicking the card opens the NOAA station page.
+
+### Local countdowns and collection schedules
+
+Countdown and Trash are entirely local. Their events, rules, and exceptions
+are stored in `config.json` as one JSON object per line; Settings shows the
+format and marks invalid lines instead of saving them. If a hand-edited file
+contains a malformed line, the card keeps the valid entries and shows a
+warning row instead of silently presenting a partial schedule. No event,
+schedule, or location data is sent anywhere.
+
+- **Countdown** accepts a title, a real date, an optional 24-hour time
+  (midnight when omitted), optional yearly repeat, an optional `http(s)` link,
+  and a per-event `notify` flag. A one-shot event stays visible through its
+  local day and then archives. Yearly events repeat on the same month/day;
+  **Feb 29 events happen only in leap years** and are skipped in other years,
+  not moved to Feb 28 or Mar 1. Remaining time is elapsed time, so a countdown
+  across a DST change can show a 23- or 25-hour day. Notifications fire once
+  when the event's time arrives, deduplicated per event and occurrence.
+- **Trash** accepts weekly weekday rules, an every-other-week rule anchored to
+  a date, and monthly days (a 31st is skipped in shorter months). Exception
+  dates can skip a collection, replace its types, or add a make-up day. The
+  optional municipal calendar is an ICS **file on disk**, never a URL. Single
+  VEVENTs and yearly/monthly/weekly recurrence rules are expanded locally,
+  including `BYMONTH`, negative `BYMONTHDAY` (for example `-1` for the last
+  day), `WKST` week starts, `BYSETPOS`, and `BYMONTHDAY`+`BYDAY`
+  intersections; `RDATE` additions (with their own time/zone) and `EXDATE`
+  exclusions are honored. A `RECURRENCE-ID` override replaces the original
+  occurrence (or removes it when cancelled), so a moved holiday does not
+  appear on both dates. Unreasonable `INTERVAL` values and oversized `BYxxx`
+  lists are treated as malformed instead of being expanded. Parsed events are
+  cached in
+  the private `~/.cache/widgetry/trash` directory under a hash of the file
+  path, keyed by the file's size and modification time (including
+  microseconds).
+- **Collection notifications** are off by default. Choose evening-before,
+  morning-of, or both; each trigger is deduplicated per collection date and
+  type. The shared notification state file stores only opaque hashes and
+  timestamps, never event titles or schedule details.
 
 ## Configuration
 
@@ -617,6 +663,8 @@ Examples and how to write one are in [plugins/](plugins/README.md).
   uses the path you configure.
 - The daily-fact widget is offline and deterministic; it does not fetch web
   content or track you.
+- Countdown and Trash are offline. A Trash ICS file is read from disk only;
+  Widgetry does not subscribe to a calendar URL or refresh it over the network.
 - Widgetry runs inside GNOME Shell, so it shares the desktop's main loop.
   Files are read in the background, and only for widgets that are on the
   desktop. Card repaints are coalesced and spread over idle callbacks, so

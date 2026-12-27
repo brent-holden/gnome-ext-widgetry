@@ -733,7 +733,8 @@ export function stackPlacements(entries, areaFor, scale, gap = 12, leaders = nul
 // timer(name, body) wraps work for WIDGETRY_DEBUG_TIMING.
 export class Scene {
     constructor({stats, disks = null, gpu = null, providers = null, online = null, weather = null, calendar = null,
-        art = null, timers = null, clipboard = null, photos = null, photoArt = null, clockFormat = () => '24h', onUpdate = () => {}, timer = (_name, body) => body(),
+        art = null, timers = null, clipboard = null, photos = null, photoArt = null, trash = null,
+        clockFormat = () => '24h', onUpdate = () => {}, timer = (_name, body) => body(),
         budgetUs = TICK_BUDGET_US, monotonicMs = () => GLib.get_monotonic_time() / 1000,
         onError = message => console.error(message), previewCalendar = false}) {
         this._stats = stats;
@@ -748,6 +749,7 @@ export class Scene {
         this._clipboard = clipboard;
         this._photos = photos;
         this._photoArt = photoArt;
+        this._trash = trash;
         this._clockFormat = clockFormat;
         this._onUpdate = onUpdate;
         this._timer = timer;
@@ -915,6 +917,16 @@ export class Scene {
             return this._clipboard?.data() ?? null;
         if (widget.type === 'photo')
             return this._photos?.data(widget) ?? null;
+        if (widget.type === 'trash') {
+            // A real calendar returns null while its file is loading; keep
+            // that state visible instead of masking it with the prefs
+            // sentinel. Only prefs (no calendar source) gets the sentinel.
+            if (!this._trash)
+                return {preview: true};
+            return this._trash.data(widget);
+        }
+        if (widget.type === 'countdown')
+            return null;
         if (LIVE_TYPES.has(widget.type))
             return this._online?.data(widget) ?? null;
         switch (widget.type) {
