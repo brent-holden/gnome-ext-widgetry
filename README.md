@@ -499,7 +499,9 @@ Examples and how to write one are in [plugins/](plugins/README.md).
   content or track you.
 - Widgetry runs inside GNOME Shell, so it shares the desktop's main loop.
   Files are read in the background, and only for widgets that are on the
-  desktop. Reading statistics for the starter layout (clock, CPU, memory) costs
+  desktop. Card repaints are coalesced and spread over idle callbacks, so
+  opening the editor, adding a widget, or updating the wallpaper backdrop does
+  not freeze the Shell. Reading statistics for the starter layout (clock, CPU, memory) costs
   about 0.15 ms of main-loop time per second, measured on a ThinkPad P1 Gen 8;
   0.3.1 took about 7 ms. Drawing the cards costs more, and the cost grows with
   the number of widgets.

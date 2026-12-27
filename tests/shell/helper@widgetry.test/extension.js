@@ -361,6 +361,8 @@ async function run() {
     await desktopDrag();
     configStamp = fileStamp(configPath); // the fake configurator's drop
 
+    await repaintBatching();
+
     await desktopResizeRollback();
     configStamp = fileStamp(configPath); // the refused resize wrote nothing
 
@@ -539,6 +541,41 @@ async function desktopDrag() {
         'the focused card named no control');
     global.stage.set_key_focus(null);
     check(desktop()._focus === null, 'focus stayed on a card after leaving it');
+}
+
+// St.DrawingArea.queue_repaint() redraws synchronously. A whole-layout
+// refresh must be spread over idle callbacks, or opening the editor blocks
+// the Shell's main loop until every card has been redrawn.
+async function repaintBatching() {
+    const shell = desktop();
+    const actors = entries().map(entry => entry.actor);
+    const original = actors.map(actor => actor.queue_repaint);
+    const seen = new Set();
+    try {
+        for (const actor of actors) {
+            actor.queue_repaint = () => {
+                seen.add(actor);
+            };
+        }
+        shell._repaintAll();
+        check(seen.size === 0,
+            `repaintAll synchronously repainted ${seen.size} cards`);
+        check(await until(() => seen.size === actors.length, 2000),
+            `repaintAll repainted ${seen.size}/${actors.length} cards`);
+
+        const entry = entries()[0];
+        seen.clear();
+        shell._entryUpdated(entry);
+        check(!seen.has(entry.actor),
+            'a model update synchronously repainted its card');
+        check(await until(() => seen.has(entry.actor), 2000),
+            'a model update did not schedule its repaint');
+    } finally {
+        actors.forEach((actor, index) => {
+            actor.queue_repaint = original[index];
+        });
+    }
+    steps.push('repaint-batching');
 }
 
 // A configurator that only knows PlaceWidget must refuse the resize and the

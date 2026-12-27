@@ -43,6 +43,9 @@ const RELOAD_DELAY_MS = 120;
 const CONFIG_POLL_SECONDS = 10;
 const DRAG_SNAP = 4;
 const DRAG_THRESHOLD = 2;
+// St.DrawingArea.queue_repaint() redraws synchronously. Repaint at most this
+// long per idle callback so a whole-layout refresh cannot block the Shell.
+const REPAINT_BATCH_US = 2000;
 
 // WIDGETRY_DEBUG_TIMING=<ms> logs callbacks slower than <ms> (see
 // docs/manual-tests.md). Read once per enable().
@@ -152,6 +155,12 @@ export class Desktop {
         this._guideActor = null;
         this._guideMonitor = null;
         this._guides = [];
+        // Repaints are coalesced and spread over idle callbacks: St.DrawingArea
+        // queue_repaint() redraws synchronously, so doing a whole layout in one
+        // callback blocks the Shell's main loop.
+        this._repaintSource = 0;
+        this._repaintQueue = [];
+        this._repaintQueued = new Set();
         this._interfaceSettings = new Gio.Settings({
             schema_id: 'org.gnome.desktop.interface',
         });
@@ -219,6 +228,12 @@ export class Desktop {
 
     destroy() {
         this._destroyed = true;
+        if (this._repaintSource) {
+            GLib.source_remove(this._repaintSource);
+            this._repaintSource = 0;
+        }
+        this._repaintQueue = [];
+        this._repaintQueued.clear();
         this._cancelDrag();
         for (const id of this._editWatchIds.splice(0))
             Gio.bus_unwatch_name(id);
@@ -439,8 +454,11 @@ export class Desktop {
     }
 
     _setActorEditMode(entry) {
-        entry.actor.reactive = this._editMode || this._interactive(entry);
-        entry.actor.track_hover = this._editMode;
+        const reactive = this._editMode || this._interactive(entry);
+        if (entry.actor.reactive !== reactive)
+            entry.actor.reactive = reactive;
+        if (entry.actor.track_hover !== this._editMode)
+            entry.actor.track_hover = this._editMode;
         this._updateAccessible(entry);
     }
 
@@ -602,7 +620,7 @@ export class Desktop {
         this._focus = {id: visible.widget.id, index};
         visible.actor.grab_key_focus();
         this._updateAccessible(visible);
-        visible.actor.queue_repaint();
+        this._queueRepaint(visible);
         return true;
     }
 
@@ -661,7 +679,8 @@ export class Desktop {
         const parent = Main.layoutManager._backgroundGroup || global.window_group;
         for (const entry of this._scene.setConfig(this._config)) {
             entry.actor = new St.DrawingArea({reactive: this._editMode});
-            entry.actor.track_hover = this._editMode;
+            if (this._editMode)
+                entry.actor.track_hover = true;
             entry.actor.connect('repaint', area => this._paint(entry, area));
             entry.actor.connect('button-press-event', (actor, event) =>
                 this._onWidgetButtonPress(entry, actor, event));
@@ -696,7 +715,9 @@ export class Desktop {
         const height = Math.ceil((entry.height + SHADOW * 2) * scale);
         if (entry.actor.width !== width || entry.actor.height !== height)
             entry.actor.set_size(width, height);
-        entry.actor.reactive = this._editMode || this._interactive(entry);
+        const reactive = this._editMode || this._interactive(entry);
+        if (entry.actor.reactive !== reactive)
+            entry.actor.reactive = reactive;
         this._updateAccessible(entry);
         if (entry.widget.stack || this._stackPlacements.size) {
             // A rebuild resets models before stack layout runs. Recompute
@@ -707,7 +728,7 @@ export class Desktop {
         } else {
             this._position(entry);
         }
-        entry.actor.queue_repaint();
+        this._queueRepaint(entry);
     }
 
     _paint(entry, area) {
@@ -814,8 +835,44 @@ export class Desktop {
     }
 
     _repaintAll() {
+        if (this._destroyed)
+            return;
         for (const entry of this._actors.values())
-            entry.actor.queue_repaint();
+            this._queueRepaint(entry);
+    }
+
+    // St.DrawingArea.queue_repaint() redraws synchronously. Coalesce requests
+    // and run them in small idle batches so a rebuild or a whole-layout change
+    // cannot block the Shell's main loop.
+    _queueRepaint(entry) {
+        if (this._destroyed || !entry?.actor || this._repaintQueued.has(entry))
+            return;
+        this._repaintQueued.add(entry);
+        this._repaintQueue.push(entry);
+        if (this._repaintSource)
+            return;
+        this._repaintSource = GLib.idle_add(
+            GLib.PRIORITY_DEFAULT, () => this._pumpRepaints());
+    }
+
+    _pumpRepaints() {
+        this._repaintSource = 0;
+        if (this._destroyed)
+            return GLib.SOURCE_REMOVE;
+        this._time('repaintBatch', () => {
+            const started = GLib.get_monotonic_time();
+            while (this._repaintQueue.length &&
+                GLib.get_monotonic_time() - started < REPAINT_BATCH_US) {
+                const entry = this._repaintQueue.shift();
+                this._repaintQueued.delete(entry);
+                if (this._actors.get(entry.widget.id) === entry)
+                    entry.actor.queue_repaint();
+            }
+        });
+        if (this._repaintQueue.length && !this._repaintSource)
+            this._repaintSource = GLib.idle_add(
+                GLib.PRIORITY_DEFAULT, () => this._pumpRepaints());
+        return GLib.SOURCE_REMOVE;
     }
 
     _refreshType(type) {
@@ -940,10 +997,10 @@ export class Desktop {
         entry.actor.grab_key_focus();
         if (previous && previous !== entry) {
             this._updateAccessible(previous);
-            previous.actor.queue_repaint();
+            this._queueRepaint(previous);
         }
         this._updateAccessible(entry);
-        entry.actor.queue_repaint();
+        this._queueRepaint(entry);
         return true;
     }
 
@@ -977,7 +1034,7 @@ export class Desktop {
         if (this._focus?.id === entry.widget.id)
             this._focus = null;
         this._updateAccessible(entry);
-        entry.actor.queue_repaint();
+        this._queueRepaint(entry);
     }
 
     // What a screen reader says: the focused control, then the card.
