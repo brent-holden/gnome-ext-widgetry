@@ -18,6 +18,478 @@ const SAMPLE_MS = 1000;
 export const GRAVITY_X = 12;
 export const GRAVITY_Y = 8;
 
+// The minimum distance between cards while one is being dragged. This is in
+// monitor/output pixels, so it does not scale with appearance.scale.
+export const MIN_WIDGET_GAP = 4;
+
+// Rects are [x, y, width, height] in the same coordinate space. Accepts the
+// {x, y, width, height} objects used by the drag code as well.
+function rectParts(rect) {
+    return Array.isArray(rect)
+        ? rect
+        : [rect.x, rect.y, rect.width, rect.height];
+}
+
+// How far inside the forbidden region a rect pair is: positive means closer
+// than `gap`, zero is exactly `gap`, negative is clear. For one moving rect
+// this is the depth of its origin in the obstacle's forbidden rectangle, so
+// it also works for a stack member whose forbidden rect is offset from the
+// leader's.
+function violationDepth(ax, ay, aw, ah, bx, by, bw, bh, gap) {
+    const dx = Math.max(bx - (ax + aw), ax - (bx + bw));
+    const dy = Math.max(by - (ay + ah), ay - (by + bh));
+    return Math.min(gap - dx, gap - dy);
+}
+
+function insideBounds(bounds, x, y) {
+    if (!bounds)
+        return true;
+    if (Array.isArray(bounds))
+        return x >= bounds[0] && y >= bounds[1] && x <= bounds[2] && y <= bounds[3];
+    if ('minX' in bounds)
+        return x >= bounds.minX && y >= bounds.minY && x <= bounds.maxX && y <= bounds.maxY;
+    return x >= bounds.x && y >= bounds.y &&
+        x <= bounds.x + bounds.width && y <= bounds.y + bounds.height;
+}
+
+// The nearest origin strictly outside every rect, or null when no candidate
+// fits `bounds`. `rects` are forbidden rectangles in origin space; a point
+// exactly on an edge is allowed.
+function projectOut(x, y, rects, bounds) {
+    const strictlyInside = (px, py, rect) =>
+        rect.x0 < px && px < rect.x1 && rect.y0 < py && py < rect.y1;
+    if (!rects.some(rect => strictlyInside(x, y, rect)))
+        return [x, y];
+    let best = null;
+    let bestDistance = Infinity;
+    const consider = (px, py) => {
+        if (!insideBounds(bounds, px, py))
+            return;
+        if (rects.some(rect => strictlyInside(px, py, rect)))
+            return;
+        const distance = (px - x) ** 2 + (py - y) ** 2;
+        // Strictly smaller only: ties keep the earliest candidate.
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = [px, py];
+        }
+    };
+    for (const {x0, x1, y0, y1} of rects) {
+        const clampedX = Math.min(Math.max(x, x0), x1);
+        const clampedY = Math.min(Math.max(y, y0), y1);
+        consider(x0, clampedY);
+        consider(x1, clampedY);
+        consider(clampedX, y0);
+        consider(clampedX, y1);
+        consider(x0, y0);
+        consider(x1, y0);
+        consider(x0, y1);
+        consider(x1, y1);
+    }
+    return best;
+}
+
+// Keeps a dragged group at least `gap` from `others` ([x, y, w, h] rects).
+// `members` are {dx, dy, width, height} offsets from the candidate leader
+// origin. Candidate generation is geometric and only clipped when the caller
+// supplies origin `bounds`.
+//
+// `start` is the leader origin when the drag began, or null. It defines the
+// already-too-close behavior. A candidate that is no deeper inside any
+// forbidden rect than the start was is returned unchanged: that covers a
+// zero-delta drag (no teleport), moving away, and sliding along at the
+// starting clearance. A candidate that moves closer is resolved to the
+// nearest legal origin, so it cannot end up closer than it started. Groups
+// that start clear keep the usual hard `gap` rule.
+export function keepApartGroup(x, y, members, others, gap = MIN_WIDGET_GAP, bounds = null,
+    start = null) {
+    const forbidden = [];
+    for (const member of members) {
+        const dx = member.dx ?? 0;
+        const dy = member.dy ?? 0;
+        for (const other of others) {
+            const [ox, oy, ow, oh] = rectParts(other);
+            forbidden.push({
+                x0: ox - gap - member.width - dx,
+                x1: ox + ow + gap - dx,
+                y0: oy - gap - member.height - dy,
+                y1: oy + oh + gap - dy,
+            });
+        }
+    }
+    const strictlyInside = (px, py, rect) =>
+        rect.x0 < px && px < rect.x1 && rect.y0 < py && py < rect.y1;
+    const depthIn = (px, py, rect) => Math.min(
+        px - rect.x0, rect.x1 - px, py - rect.y0, rect.y1 - py);
+    const startDepths = forbidden.map(rect =>
+        start && strictlyInside(start[0], start[1], rect)
+            ? depthIn(start[0], start[1], rect)
+            : 0);
+
+    // "Closer" means deeper inside any one forbidden rect than at drag start.
+    // A start-clear drag has depth 0 everywhere, so entering a rect at all is
+    // closer and gets the normal minimal projection.
+    let closer = false;
+    for (let index = 0; index < forbidden.length; index++) {
+        const rect = forbidden[index];
+        if (strictlyInside(x, y, rect) && depthIn(x, y, rect) > startDepths[index]) {
+            closer = true;
+            break;
+        }
+    }
+    if (!closer)
+        return [x, y];
+
+    // The start is always an allowed origin; use it rather than returning a
+    // candidate that is still too close when no projection fits the bounds.
+    return projectOut(x, y, forbidden, bounds) ?? (start ? [start[0], start[1]] : [x, y]);
+}
+
+// Single-card convenience wrapper. `start` has the same meaning as in
+// keepApartGroup(); there is no separate area argument because candidate
+// generation is geometric and clipping is controlled by `bounds`.
+export function keepApart(x, y, cardW, cardH, others, gap = MIN_WIDGET_GAP, bounds = null,
+    start = null) {
+    return keepApartGroup(
+        x, y, [{dx: 0, dy: 0, width: cardW, height: cardH}], others, gap, bounds, start);
+}
+
+// The rigid geometry of a stack: members flow away from the leader's anchor
+// with `gap` pixels between them. `members` are {id, height} in stack order
+// (scene entries with a widget are accepted too). Returns {id, x, y, width,
+// height} rects in monitor pixels.
+export function stackRects(anchor, leaderX, leaderY, leaderWidth, leaderHeight, members, gap = 12) {
+    const rects = [];
+    let offset = 0;
+    for (const member of members) {
+        const id = member.id ?? member.widget?.id;
+        const height = member.height;
+        const x = leaderX;
+        const y = anchor.startsWith('bottom')
+            ? leaderY + leaderHeight - height - offset
+            : leaderY + offset;
+        rects.push({id, x, y, width: leaderWidth, height});
+        offset += height + gap;
+    }
+    return rects;
+}
+
+// Rounds a continuous drag origin to the integer margins that will actually
+// be drawn, repairing the rounding when it would leave less than `gap`.
+// `rectsFor(anchor, marginX, marginY)` returns the moving group's final rects;
+// `others` are the obstacle rects.
+//
+// `startMargins` are the exact integer margins [marginX, marginY] when the
+// drag began, or null; `startAnchor` is the anchor at that time (defaults to
+// `anchor`). They give the integer path the same already-too-close semantics
+// as keepApartGroup(): a candidate that is no deeper than the start is allowed
+// (a zero-delta drag, moving away, or sliding at the starting clearance),
+// while a candidate that moves closer is first resolved to a legal origin and
+// then rounded. Exact margins matter: the shell's drawn origin is
+// actor-rounded at fractional scale, so re-deriving margins from it would
+// describe geometry the card never had.
+//
+// `violationDepth` is the hard clearance predicate. It has two forms: a
+// start-clear drag may not be too close at all, and a drag that started too
+// close may not be deeper than its starting clearance. The
+// rounding-preservation rule is only a ranking preference among candidates
+// that are already allowed: it keeps an axis that was at least `gap` in the
+// continuous target from dropping below `gap` after rounding (a 4 px
+// continuous gap must not become 3.5 px on the final geometry). If no allowed
+// candidate preserves every such axis, the nearest allowed candidate wins;
+// `base` (or the starting margins) is returned only when no allowed integer
+// candidate exists at all. Returns [marginX, marginY].
+export function clearMargins(anchor, x, y, cardW, cardH, area, rectsFor, others,
+    gap = MIN_WIDGET_GAP, startMargins = null, startAnchor = null) {
+    let base = marginsFor(anchor, x, y, cardW, cardH, area);
+    const obstacleRects = others.map(rectParts);
+    // The actual start geometry, in the same drawn space as `rectsFor`.
+    // `startAnchor` keeps it correct when a release re-anchors the card.
+    const startRects = startMargins
+        ? rectsFor(startAnchor ?? anchor, startMargins[0], startMargins[1]).map(rectParts)
+        : null;
+    const startDepths = startRects
+        ? startRects.map(([rx, ry, rw, rh]) => obstacleRects.map(([ox, oy, ow, oh]) =>
+            violationDepth(rx, ry, rw, rh, ox, oy, ow, oh, gap)))
+        : null;
+    const startTooClose = startDepths?.some(row => row.some(depth => depth > 0)) ?? false;
+    const startOrigin = startRects?.length ? [startRects[0][0], startRects[0][1]] : null;
+    // A zero-delta drag returns the exact starting margins. Comparing the
+    // continuous candidate to the drawn leader origin avoids the lossy
+    // marginsFor() round trip through the shell's actor-rounded origin.
+    if (startMargins && startOrigin && (startAnchor ?? anchor) === anchor &&
+        Math.abs(x - startOrigin[0]) < 1e-9 && Math.abs(y - startOrigin[1]) < 1e-9)
+        return [startMargins[0], startMargins[1]];
+    // The continuous target's per-axis clearance. Rounding must not take an
+    // axis that was already at least `gap` below `gap`: that is how a 4 px
+    // continuous gap becomes 3.5 px on the final integer geometry.
+    const targetMargins = [
+        anchor.endsWith('right') ? area.x + area.width - cardW - x : x - area.x,
+        anchor.startsWith('bottom') ? area.y + area.height - cardH - y : y - area.y,
+    ];
+    const targetRects = rectsFor(anchor, targetMargins[0], targetMargins[1]).map(rectParts);
+    const preserve = targetRects
+        .map(([rx, ry, rw, rh]) => obstacleRects.map(([ox, oy, ow, oh]) => ({
+            x: Math.max(ox - (rx + rw), rx - (ox + ow)) >= gap,
+            y: Math.max(oy - (ry + rh), ry - (oy + oh)) >= gap,
+        })));
+    // The usual hard rule, ignoring where the drag started.
+    const standardClear = (mx, my) => {
+        for (const [rx, ry, rw, rh] of rectsFor(anchor, mx, my).map(rectParts)) {
+            for (const [ox, oy, ow, oh] of obstacleRects) {
+                if (violationDepth(rx, ry, rw, rh, ox, oy, ow, oh, gap) > 0)
+                    return false;
+            }
+        }
+        return true;
+    };
+    // No deeper than the drag start was. For a start-clear drag this is the
+    // same as standardClear; for a start that was already too close it allows
+    // the starting clearance and anything farther away.
+    const notCloser = (mx, my) => {
+        const rects = rectsFor(anchor, mx, my).map(rectParts);
+        for (let index = 0; index < rects.length; index++) {
+            const [rx, ry, rw, rh] = rects[index];
+            for (let other = 0; other < obstacleRects.length; other++) {
+                const [ox, oy, ow, oh] = obstacleRects[other];
+                const limit = startDepths
+                    ? Math.max(0, startDepths[index]?.[other] ?? 0)
+                    : 0;
+                if (violationDepth(rx, ry, rw, rh, ox, oy, ow, oh, gap) > limit)
+                    return false;
+            }
+        }
+        return true;
+    };
+    // Whether the continuous target is closer than the drag start. Judge this
+    // before rounding: an allowed away/sliding target must not become a
+    // "closer" drag just because its integer margins round the wrong way.
+    let targetCloser = false;
+    for (let index = 0; index < targetRects.length && !targetCloser; index++) {
+        const [rx, ry, rw, rh] = targetRects[index];
+        for (let other = 0; other < obstacleRects.length; other++) {
+            const [ox, oy, ow, oh] = obstacleRects[other];
+            const limit = startDepths
+                ? Math.max(0, startDepths[index]?.[other] ?? 0)
+                : 0;
+            if (violationDepth(rx, ry, rw, rh, ox, oy, ow, oh, gap) > limit) {
+                targetCloser = true;
+                break;
+            }
+        }
+    }
+    // Valid leader origins for this anchor: margins are non-negative and the
+    // card stays inside the work area.
+    const originBounds = {
+        x: area.x, y: area.y,
+        width: Math.max(0, area.width - cardW),
+        height: Math.max(0, area.height - cardH),
+    };
+    // A continuous target that is closer than the start must be resolved to a
+    // legal origin before rounding, just as keepApartGroup() does for the
+    // live drag. This also makes direct callers of the integer path obey the
+    // same semantics instead of relying on the continuous path.
+    if (startMargins && targetCloser) {
+        const members = targetRects.map(([rx, ry, rw, rh]) => ({
+            dx: rx - x, dy: ry - y, width: rw, height: rh,
+        }));
+        // targetCloser already established that the start-relative rule is
+        // violated, so resolve to the nearest legal origin. Passing no start
+        // here keeps the projection independent of any release re-anchor;
+        // bounds keep the result in the work area (and margins non-negative).
+        const [px, py] = keepApartGroup(x, y, members, others, gap, originBounds);
+        const projected = marginsFor(anchor, px, py, cardW, cardH, area);
+        if (projected[0] !== base[0] || projected[1] !== base[1])
+            base = projected;
+    }
+    // The soft rule: axes that were already at least `gap` in the continuous
+    // target must stay at least `gap`. Only meaningful for allowed
+    // candidates; it ranks them, it does not define clearance.
+    const preserves = (mx, my) => {
+        const rects = rectsFor(anchor, mx, my).map(rectParts);
+        for (let index = 0; index < rects.length; index++) {
+            const [rx, ry, rw, rh] = rects[index];
+            for (let other = 0; other < obstacleRects.length; other++) {
+                const keep = preserve[index]?.[other];
+                if (!keep)
+                    continue;
+                const [ox, oy, ow, oh] = obstacleRects[other];
+                const dx = Math.max(ox - (rx + rw), rx - (ox + ow));
+                const dy = Math.max(oy - (ry + rh), ry - (oy + oh));
+                if ((keep.x && dx < gap) || (keep.y && dy < gap))
+                    return false;
+            }
+        }
+        return true;
+    };
+
+    // A closer target must end legal, not merely no worse than the start.
+    // Otherwise the start-relative rule is enough (it also covers a target
+    // that was already too close and is moving away or sliding).
+    const baseAccepted = targetCloser
+        ? standardClear(base[0], base[1])
+        : notCloser(base[0], base[1]);
+    if (baseAccepted && preserves(base[0], base[1]))
+        return base;
+    // A pre-existing too-close drag that has not changed integer margins must
+    // stay exactly where it started; the rounding repair must not move it.
+    // A closer target is excluded: it must be resolved to a legal candidate.
+    if (!targetCloser && startTooClose && startMargins &&
+        base[0] === startMargins[0] && base[1] === startMargins[1])
+        return base;
+
+    // If the continuous target moved closer, only a legal integer candidate
+    // will do; otherwise stay within the starting clearance while repairing
+    // rounding (which also covers a target that was already too close).
+    const accept = targetCloser ? standardClear : notCloser;
+    // Best accepted candidate, and best accepted candidate that also
+    // preserves the continuous target's axes. The latter wins when it exists;
+    // otherwise the former does. `base` is already the nearest possible
+    // integer candidate, so it seeds the accepted best.
+    let best = baseAccepted ? base : null;
+    let bestDistance = baseAccepted ? 0 : Infinity;
+    let preferred = null;
+    let preferredDistance = Infinity;
+    for (let radius = 1; radius <= 2; radius++) {
+        for (let dy = -radius; dy <= radius; dy++) {
+            for (let dx = -radius; dx <= radius; dx++) {
+                if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius)
+                    continue;
+                const mx = base[0] + dx;
+                const my = base[1] + dy;
+                if (mx < 0 || my < 0 || !accept(mx, my))
+                    continue;
+                const [ox, oy] = cardOrigin({anchor, x: mx, y: my}, cardW, cardH, area);
+                const distance = (ox - x) ** 2 + (oy - y) ** 2;
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = [mx, my];
+                }
+                if (distance < preferredDistance && preserves(mx, my)) {
+                    preferredDistance = distance;
+                    preferred = [mx, my];
+                }
+            }
+        }
+    }
+    // A legal integer-margin candidate in the current anchor near `origin`.
+    // Used when a release re-anchors: the old anchor's margins cannot be
+    // reused, and the local search around the drop may be far from any legal
+    // new-anchor position.
+    const legalNear = origin => {
+        if (!origin)
+            return null;
+        const originMargins = marginsFor(
+            anchor, origin[0], origin[1], cardW, cardH, area);
+        const rects = rectsFor(anchor, originMargins[0], originMargins[1]).map(rectParts);
+        const members = rects.map(([rx, ry, rw, rh]) => ({
+            dx: rx - origin[0], dy: ry - origin[1], width: rw, height: rh,
+        }));
+        const [px, py] = keepApartGroup(
+            origin[0], origin[1], members, others, gap, originBounds);
+        const projected = marginsFor(anchor, px, py, cardW, cardH, area);
+        let legal = standardClear(projected[0], projected[1]) ? projected : null;
+        let legalDistance = legal ? 0 : Infinity;
+        for (let radius = 1; radius <= 2; radius++) {
+            for (let dy = -radius; dy <= radius; dy++) {
+                for (let dx = -radius; dx <= radius; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius)
+                        continue;
+                    const mx = projected[0] + dx;
+                    const my = projected[1] + dy;
+                    if (mx < 0 || my < 0 || !standardClear(mx, my))
+                        continue;
+                    const [ox, oy] = cardOrigin({anchor, x: mx, y: my}, cardW, cardH, area);
+                    const distance = (ox - px) ** 2 + (oy - py) ** 2;
+                    if (distance < legalDistance) {
+                        legalDistance = distance;
+                        legal = [mx, my];
+                    }
+                }
+            }
+        }
+        return legal;
+    };
+
+    // A candidate in the current anchor that is no worse than the starting
+    // clearance, for the rare re-anchor case where no legal position exists.
+    const notCloserNear = origin => {
+        if (!origin || !startDepths)
+            return null;
+        const originMargins = marginsFor(
+            anchor, origin[0], origin[1], cardW, cardH, area);
+        const rects = rectsFor(anchor, originMargins[0], originMargins[1]).map(rectParts);
+        const members = rects.map(([rx, ry, rw, rh]) => ({
+            dx: rx - origin[0], dy: ry - origin[1], width: rw, height: rh,
+        }));
+        // Inset each forbidden rect by the depth the drag started at: being
+        // strictly inside one means "worse than the start".
+        const forbidden = [];
+        for (let index = 0; index < members.length; index++) {
+            const member = members[index];
+            for (let other = 0; other < obstacleRects.length; other++) {
+                const [ox, oy, ow, oh] = obstacleRects[other];
+                const limit = Math.max(0, startDepths[index]?.[other] ?? 0);
+                const x0 = ox - gap - member.width - member.dx + limit;
+                const x1 = ox + ow + gap - member.dx - limit;
+                const y0 = oy - gap - member.height - member.dy + limit;
+                const y1 = oy + oh + gap - member.dy - limit;
+                if (x0 < x1 && y0 < y1)
+                    forbidden.push({x0, x1, y0, y1});
+            }
+        }
+        const projected = projectOut(origin[0], origin[1], forbidden, originBounds);
+        if (!projected)
+            return null;
+        const margins = marginsFor(anchor, projected[0], projected[1], cardW, cardH, area);
+        if (notCloser(margins[0], margins[1]))
+            return margins;
+        let bestMargins = null;
+        let bestDistance = Infinity;
+        for (let radius = 1; radius <= 2; radius++) {
+            for (let dy = -radius; dy <= radius; dy++) {
+                for (let dx = -radius; dx <= radius; dx++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius)
+                        continue;
+                    const mx = margins[0] + dx;
+                    const my = margins[1] + dy;
+                    if (mx < 0 || my < 0 || !notCloser(mx, my))
+                        continue;
+                    const [ox, oy] = cardOrigin({anchor, x: mx, y: my}, cardW, cardH, area);
+                    const distance = (ox - projected[0]) ** 2 + (oy - projected[1]) ** 2;
+                    if (distance < bestDistance) {
+                        bestDistance = distance;
+                        bestMargins = [mx, my];
+                    }
+                }
+            }
+        }
+        return bestMargins;
+    };
+
+    // The starting margins always carry the starting clearance, so they are
+    // the safe last resort for a same-anchor too-close drag. After a release
+    // re-anchors, they belong to the old coordinate system: prefer the start
+    // origin converted to the new anchor when it is no worse, then a legal
+    // new-anchor candidate, then any start-relative-safe candidate.
+    let fallback = base;
+    if (startMargins) {
+        if ((startAnchor ?? anchor) === anchor) {
+            fallback = startTooClose ? startMargins : base;
+        } else {
+            const converted = startOrigin
+                ? marginsFor(anchor, startOrigin[0], startOrigin[1], cardW, cardH, area)
+                : null;
+            const safeConverted = converted && notCloser(converted[0], converted[1])
+                ? converted
+                : null;
+            fallback = safeConverted ?? legalNear(startOrigin) ??
+                notCloserNear(startOrigin) ?? base;
+        }
+    }
+    return preferred ?? best ?? fallback;
+}
+
 // -- Placement (mirrors widgetry/canvas.py) ---------------------------------
 // area = {x, y, width, height}. Card sizes are in the same (scaled) pixels.
 export function cardOrigin(widget, cardWidth, cardHeight, area) {
@@ -230,19 +702,22 @@ export function stackPlacements(entries, areaFor, scale, gap = 12, leaders = nul
         const area = areaFor(leader.widget.monitor);
         const anchor = leader.widget.anchor;
         const width = leader.widget.width * scale;
-        const xMargin = leader.widget.x;
-        let yMargin = leader.widget.y;
-        for (const member of members) {
-            const height = member.height * scale;
-            const x = anchor.endsWith('right')
-                ? area.x + area.width - width - xMargin : area.x + xMargin;
-            const y = anchor.startsWith('bottom')
-                ? area.y + area.height - height - yMargin : area.y + yMargin;
-            placements.set(member.widget.id, {
-                x, y, width, height, leaderId: leader.widget.id,
+        const leaderHeight = leader.height * scale;
+        const leaderX = anchor.endsWith('right')
+            ? area.x + area.width - width - leader.widget.x
+            : area.x + leader.widget.x;
+        const leaderY = anchor.startsWith('bottom')
+            ? area.y + area.height - leaderHeight - leader.widget.y
+            : area.y + leader.widget.y;
+        const rects = stackRects(
+            anchor, leaderX, leaderY, width, leaderHeight,
+            members.map(member => ({id: member.widget.id, height: member.height * scale})), gap);
+        for (const rect of rects) {
+            placements.set(rect.id, {
+                x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+                leaderId: leader.widget.id,
                 monitor: leader.widget.monitor,
             });
-            yMargin += height + gap;
         }
     }
     return placements;

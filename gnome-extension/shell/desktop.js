@@ -31,7 +31,8 @@ import {
     SHADOW, drawCard, drawResizeHandles, palette, paletteFor, resizeHandleAt, rounded, zoomFor,
 } from '../lib/render.js';
 import {
-    Scene, cardOrigin, gravitySnap, marginsFor, nearestAnchor, placeCard, resizeWidget, stackPlacements,
+    MIN_WIDGET_GAP, Scene, cardOrigin, clearMargins, gravitySnap, keepApartGroup,
+    nearestAnchor, placeCard, resizeWidget, stackPlacements, stackRects,
 } from '../lib/scene.js';
 import {DiskReader, GpuReader, StatsProvider, roundHalfEven} from '../lib/stats.js';
 import {WeatherService} from '../lib/weather.js';
@@ -1140,10 +1141,25 @@ export class Desktop {
         const area = Main.layoutManager.getWorkAreaForMonitor(monitor);
         const scale = this._config.appearance.scale;
         const place = placeCard(entry.widget, entry.height, area, scale);
+        // Every rendered member of the dragged stack is constrained, not just
+        // the leader. Heights come from the current scene so the constraint
+        // geometry matches what _position() draws.
+        const members = [{id: entry.widget.id, height: entry.height * scale}];
+        const memberIds = new Set([entry.widget.id]);
+        for (const [id, placement] of this._stackPlacements) {
+            if (id === entry.widget.id || placement.leaderId !== entry.widget.id)
+                continue;
+            const memberEntry = this._scene.entry(id);
+            if (!memberEntry)
+                continue;
+            members.push({id, height: memberEntry.height * scale});
+            memberIds.add(id);
+        }
         this._drag = {
             entry, monitor, area, scale,
             startX: x, startY: y,
             cardX: place.cardX, cardY: place.cardY,
+            members, memberIds,
             original: {
                 monitor: entry.widget.monitor,
                 anchor: entry.widget.anchor,
@@ -1212,48 +1228,133 @@ export class Desktop {
         });
     }
 
-    _dragOrigin(drag, x, y) {
+    // Member heights are captured at drag start, but live cards can change
+    // height during a drag. Refresh them before constraining so the clearance
+    // geometry matches the heights _layoutStacks()/_position() draw.
+    _refreshDragMembers(drag) {
+        for (const member of drag.members) {
+            const entry = this._scene.entry(member.id);
+            if (entry && entry.height > 0)
+                member.height = entry.height * drag.scale;
+        }
+    }
+
+    _dragOrigin(drag, x, y, anchor = drag.entry.widget.anchor) {
+        this._refreshDragMembers(drag);
         const {area, scale} = drag;
         const cardW = drag.entry.widget.width * scale;
         const cardH = drag.entry.height * scale;
         const dx = x - drag.startX;
         const dy = y - drag.startY;
+        // A zero-delta drag keeps the exact drag-start origin. In particular,
+        // a card that already starts closer than MIN_WIDGET_GAP must not be
+        // snapped or projected just because a drag began on it.
+        if (dx === 0 && dy === 0) {
+            drag.guides = [];
+            return [drag.cardX, drag.cardY];
+        }
         let cx = area.x + roundHalfEven((drag.cardX + dx - area.x) / DRAG_SNAP) * DRAG_SNAP;
         let cy = area.y + roundHalfEven((drag.cardY + dy - area.y) / DRAG_SNAP) * DRAG_SNAP;
         const maxX = Math.max(area.x, area.x + area.width - cardW);
         const maxY = Math.max(area.y, area.y + area.height - cardH);
         cx = Math.min(Math.max(cx, area.x), maxX);
         cy = Math.min(Math.max(cy, area.y), maxY);
+        const others = this._gravityRects(drag);
         const [snappedX, snappedY, guides] = gravitySnap(
-            cx, cy, cardW, cardH, this._gravityRects(drag), area);
+            cx, cy, cardW, cardH, others, area);
         drag.guides = guides;
-        return [snappedX, snappedY];
+        const members = stackRects(anchor, 0, 0, cardW, cardH, drag.members, 12)
+            .map(rect => ({dx: rect.x, dy: rect.y, width: rect.width, height: rect.height}));
+        const bounds = {
+            x: area.x, y: area.y,
+            width: Math.max(0, area.width - cardW),
+            height: Math.max(0, area.height - cardH),
+        };
+        // The drag-start origin keeps a pre-existing too-close card in place
+        // instead of projecting it to a legal spot on the first motion event.
+        return keepApartGroup(
+            snappedX, snappedY, members, others, MIN_WIDGET_GAP, bounds,
+            [drag.cardX, drag.cardY]);
     }
 
-    // Other cards' rendered rects on the dragged monitor, for alignment
-    // gravity. Stack members move together, so they never attract the drag.
-    _gravityRects(drag) {
+    // Other cards' rects on the dragged card's rendered monitor. Stack
+    // members move together, so the dragged leader and its whole stack never
+    // attract or block the drag. `drawn` selects the actor-rounded rects that
+    // _position() actually paints; gravity uses the raw layout rects.
+    _obstacleRects(drag, drawn) {
         const {area, scale} = drag;
+        const monitors = Main.layoutManager.monitors || [];
+        const lastMonitor = Math.max(0, monitors.length - 1);
         const rects = [];
         for (const entry of this._scene.entries()) {
             const widget = entry.widget;
-            if (widget.id === drag.entry.widget.id || widget.monitor !== drag.entry.widget.monitor)
+            if (widget.id === drag.entry.widget.id || drag.memberIds?.has(widget.id))
                 continue;
             if (drag.entry.widget.stack && widget.stack === drag.entry.widget.stack)
                 continue;
             if (!entry.model || entry.height <= 0)
                 continue;
             const stacked = this._stackPlacements.get(widget.id);
+            const renderedMonitor = stacked ? stacked.monitor : widget.monitor;
+            if (Math.min(renderedMonitor, lastMonitor) !== drag.monitor)
+                continue;
             if (stacked) {
-                rects.push([stacked.x, stacked.y, stacked.width, stacked.height]);
+                if (!drawn) {
+                    rects.push([stacked.x, stacked.y, stacked.width, stacked.height]);
+                    continue;
+                }
+                const margin = SHADOW * scale;
+                rects.push([
+                    Math.round(stacked.x - margin) + margin,
+                    Math.round(stacked.y - margin) + margin,
+                    stacked.width, stacked.height,
+                ]);
                 continue;
             }
             const width = widget.width * scale;
             const height = entry.height * scale;
-            const [x, y] = cardOrigin(widget, width, height, area);
-            rects.push([x, y, width, height]);
+            if (drawn) {
+                const place = placeCard(widget, entry.height, area, scale);
+                rects.push([place.cardX, place.cardY, width, height]);
+            } else {
+                const [x, y] = cardOrigin(widget, width, height, area);
+                rects.push([x, y, width, height]);
+            }
         }
         return rects;
+    }
+
+    _gravityRects(drag) {
+        return this._obstacleRects(drag, false);
+    }
+
+    _clearanceRects(drag) {
+        return this._obstacleRects(drag, true);
+    }
+
+    // The moving group's drawn rects for integer margins, matching _position:
+    // ordinary cards use placeCard's actor-rounded origin and stack members
+    // use the same rounded origin _position gives their actors.
+    _dragRects(anchor, marginX, marginY) {
+        const drag = this._drag;
+        if (!drag)
+            return [];
+        const monitors = Main.layoutManager.monitors || [];
+        const index = Math.min(drag.entry.widget.monitor, Math.max(0, monitors.length - 1));
+        const area = Main.layoutManager.getWorkAreaForMonitor(index);
+        const scale = drag.scale;
+        const cardW = drag.entry.widget.width * scale;
+        const cardH = drag.entry.height * scale;
+        const [leaderX, leaderY] = cardOrigin(
+            {anchor, x: marginX, y: marginY}, cardW, cardH, area);
+        const margin = SHADOW * scale;
+        return stackRects(anchor, leaderX, leaderY, cardW, cardH, drag.members, 12)
+            .map(rect => ({
+                x: Math.round(rect.x - margin) + margin,
+                y: Math.round(rect.y - margin) + margin,
+                width: rect.width,
+                height: rect.height,
+            }));
     }
 
     _moveDrag(x, y) {
@@ -1269,13 +1370,27 @@ export class Desktop {
             return;
         drag.moved = true;
         const {entry, area, scale} = drag;
-        const [cx, cy] = this._dragOrigin(drag, x, y);
+        const anchor = entry.widget.anchor;
+        const [cx, cy] = this._dragOrigin(drag, x, y, anchor);
         const cardW = entry.widget.width * scale;
         const cardH = entry.height * scale;
-        [entry.widget.x, entry.widget.y] =
-            marginsFor(entry.widget.anchor, cx, cy, cardW, cardH, area);
-        this._position(entry);
-        entry.actor.queue_repaint();
+        const [mx, my] = clearMargins(
+            anchor, cx, cy, cardW, cardH, area,
+            (a, amx, amy) => this._dragRects(a, amx, amy),
+            this._clearanceRects(drag), MIN_WIDGET_GAP,
+            [drag.original.x, drag.original.y], drag.original.anchor);
+        entry.widget.x = mx;
+        entry.widget.y = my;
+        // Followers are laid out from the leader, so relayout and reposition
+        // the whole stack on every motion event, not just on release.
+        this._layoutStacks();
+        for (const member of drag.members) {
+            const memberEntry = this._actors.get(member.id);
+            if (!memberEntry)
+                continue;
+            this._position(memberEntry);
+            memberEntry.actor.queue_repaint();
+        }
         this._showGuides(drag);
     }
 
@@ -1325,15 +1440,28 @@ export class Desktop {
         let placement = null;
         if (drag.moved) {
             const {entry, area, scale} = drag;
-            const [cx, cy] = this._dragOrigin(drag, x, y);
+            let [cx, cy] = this._dragOrigin(drag, x, y);
             const cardW = entry.widget.width * scale;
             const cardH = entry.height * scale;
             const anchor = nearestAnchor(cx, cy, cardW, cardH, area);
-            const [mx, my] = marginsFor(anchor, cx, cy, cardW, cardH, area);
+            if (anchor !== entry.widget.anchor)
+                [cx, cy] = this._dragOrigin(drag, x, y, anchor);
+            const [mx, my] = clearMargins(
+                anchor, cx, cy, cardW, cardH, area,
+                (a, amx, amy) => this._dragRects(a, amx, amy),
+                this._clearanceRects(drag), MIN_WIDGET_GAP,
+                [drag.original.x, drag.original.y], drag.original.anchor);
             entry.widget.anchor = anchor;
             entry.widget.x = mx;
             entry.widget.y = my;
-            this._position(entry);
+            this._layoutStacks();
+            for (const member of drag.members) {
+                const memberEntry = this._actors.get(member.id);
+                if (!memberEntry)
+                    continue;
+                this._position(memberEntry);
+                memberEntry.actor.queue_repaint();
+            }
             placement = {monitor: entry.widget.monitor, anchor, x: mx, y: my};
         }
         this._endDrag();
@@ -1400,8 +1528,16 @@ export class Desktop {
         entry.widget.anchor = original.anchor;
         entry.widget.x = original.x;
         entry.widget.y = original.y;
-        this._position(entry);
-        entry.actor.queue_repaint();
+        // The leader's margins drive the whole stack, so restore the layout
+        // and every member's actor, not just the leader's.
+        this._layoutStacks();
+        for (const member of drag.members ?? [{id: entry.widget.id}]) {
+            const memberEntry = this._actors.get(member.id);
+            if (!memberEntry)
+                continue;
+            this._position(memberEntry);
+            memberEntry.actor.queue_repaint();
+        }
     }
 
     // A refused/failed resize restores every field it touched (M5): width,

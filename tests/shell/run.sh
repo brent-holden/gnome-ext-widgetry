@@ -70,6 +70,9 @@ mkdir -p "$XDG_CONFIG_HOME/widgetry" "$XDG_CACHE_HOME/widgetry/weather" "$XDG_CO
 cp "$ROOT/tests/shell/config.json" "$XDG_CONFIG_HOME/widgetry/config.json"
 cp "$ROOT/tests/shell/extra-config.json" "$WORK/extra-config.json"
 cp "$ROOT/tests/shell/dual-monitor-config.json" "$WORK/dual-monitor-config.json"
+cp "$ROOT/tests/shell/min-distance-config.json" "$WORK/min-distance-config.json"
+cp "$ROOT/tests/shell/min-distance-stack-config.json" "$WORK/min-distance-stack-config.json"
+cp "$ROOT/tests/shell/min-distance-mixed-config.json" "$WORK/min-distance-mixed-config.json"
 cat > "$WORK/weather-cache.js" <<'JS'
 import GLib from 'gi://GLib';
 
@@ -123,6 +126,9 @@ export WIDGETRY_DEBUG_TIMING=0
 export HELPER_OUT="$WORK/out"
 export HELPER_EXTRA_CONFIG="$WORK/extra-config.json"
 export HELPER_DUAL_CONFIG="$WORK/dual-monitor-config.json"
+export HELPER_MIN_DISTANCE_CONFIG="$WORK/min-distance-config.json"
+export HELPER_MIN_DISTANCE_STACK_CONFIG="$WORK/min-distance-stack-config.json"
+export HELPER_MIN_DISTANCE_MIXED_CONFIG="$WORK/min-distance-mixed-config.json"
 export HELPER_MONITORS="$MONITORS"
 export WIDGETRY_TEST=1 WIDGETRY_PREFS_PROBE="$WORK/out/prefs-probe.json"
 SERVICES="$WORK/services"
