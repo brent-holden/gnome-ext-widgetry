@@ -10,7 +10,7 @@ and human review (see "What remains blocked").
   exactly `scripts/extension-files.txt` (asserted by `tests/zip_check.sh`):
   no `cli/`, tests, schemas, caches or dotfiles.
 - `metadata.json`: UUID `widgetry@brent-holden.github.io`, `shell-version`
-  46-51, `version` 18, `version-name` "1.0.4", project URL. No
+  46-51, `version` 19, `version-name` "1.1.0", project URL. No
   `session-modes` (disabled on the lock screen) and no `settings-schema`.
   EGO assigns its own `version` integer on upload; `version-name` is what
   users see.
@@ -85,6 +85,13 @@ GNOME's screenshot tool.
   approval in `~/.local/state/widgetry`, which config.json alone cannot
   grant). No shell, a time limit, 1 MiB output cap, and every child is killed
   on `disable()`.
+- **Community plugins.** Installed only from a local manifest the user picks
+  in Settings. The review shows the source, declared hosts/files/commands,
+  and the exact file's SHA-256 is recorded in
+  `~/.local/state/widgetry/plugins.json`; a changed manifest disables the
+  plugin until it is reviewed again. Plugins are declarative (no plugin code
+  is loaded); an API 2 command source additionally needs the exact-argv
+  approval above.
 - **Clipboard.** Clipboard History keeps recent text in memory only while
   that card is on the desktop; it is never written to disk or sent anywhere,
   and entries marked secret by password managers are skipped. No default
@@ -141,7 +148,7 @@ that read like LLM prompts. The author must be able to explain every line.
 Fixed (low-risk):
 
 - `metadata.json` description no longer points at "the Widgetry app";
-  `version` 18, `version-name` "1.0.4".
+  `version` 19, `version-name` "1.1.0".
 - Removed the CLI, the Python editor, packaging, and layout/Conky import; the
   extension is self-contained.
 - Comments in `extension.js`, `lib/approvals.js`, `lib/online.js` no longer

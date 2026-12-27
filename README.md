@@ -452,10 +452,13 @@ that says where its data comes from (a JSON address, a file, or an approved
 command) and how the card looks (a big value or a list of rows, filled from
 templates).
 
-Install one manually (see [plugins/README.md](plugins/README.md)): copy its
-`manifest.json` to `~/.local/share/widgetry/plugins/<id>/`, record the file's
-SHA-256 in `~/.local/state/widgetry/plugins.json`, then add **Community
-Widget** in Settings and pick the plugin; its settings appear under Options.
+Install one from Settings: **Community plugins → Install Plugin…**, choose
+its `manifest.json`, review the source, hosts, files and commands, then
+**Install and Review**. Settings records the file's SHA-256 in
+`~/.local/state/widgetry/plugins.json`. Add **Community Widget** and pick the
+plugin; its settings appear under Options. The
+[manual install path](plugins/README.md#installing-manually) is still
+documented.
 
 Plugins are kept in `~/.local/share/widgetry/plugins/<id>/`. What they may do
 is limited:
@@ -463,9 +466,9 @@ is limited:
 - They fetch only from the hosts they list, and settings can only fill parts
   of the address after the host. They read only the files they list.
 - API 1 plugins cannot run commands, see passwords or tokens, or send anything
-  but a plain GET request. API 2 command plugins run only an approved static
-  argument list; until Settings gains plugin approval, those commands cannot
-  be approved and do not run.
+  but a plain GET request. API 2 command plugins run only after you approve
+  their exact static argument list in Settings; changing the command requires
+  a new approval.
 - Your review is bound to the manifest's SHA-256 in
   `~/.local/state/widgetry/plugins.json`, so a manifest changed afterwards
   does nothing until you review it again. Removing a plugin leaves its cards
@@ -522,8 +525,6 @@ Examples and how to write one are in [plugins/](plugins/README.md).
 
 - Publish on [extensions.gnome.org](https://extensions.gnome.org/) once the
   review is complete.
-- Install and approve community plugins from Settings; until then they are
-  installed manually (see [Community widgets](#community-widgets)).
 - Polish and broader widget coverage.
 
 ## License

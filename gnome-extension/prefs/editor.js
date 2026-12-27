@@ -9,6 +9,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 
+import {approve, isApproved, pluginApprovalId} from '../lib/approvals.js';
 import {ArtLoader} from '../lib/art.js';
 import {BackdropManager} from '../lib/backdrop.js';
 import {CalendarCopy} from '../lib/calendar-copy.js';
@@ -18,6 +19,10 @@ import {CONFIGURATOR_PATH, CONFIGURATOR_PREFS_NAME, CONFIGURATOR_XML} from '../l
 import {WIDGET_TYPES} from '../lib/optionspec.js';
 import {Online} from '../lib/online.js';
 import {PhotoFolders} from '../lib/photos.js';
+import {
+    formatArgv, installPluginText, listInstalledPluginsSync, readPluginManifest,
+    removePlugin, reviewLines, reviewPlugin,
+} from '../lib/plugins.js';
 import {PomodoroTimers} from '../lib/pomodoro.js';
 import {Providers} from '../lib/providers.js';
 import {History, palette, paletteFor} from '../lib/render.js';
@@ -247,6 +252,21 @@ export class Editor {
         this.listGroup.add(this.placeholder);
         this.widgetsPage.add(this.listGroup);
 
+        const plugins = new Adw.PreferencesGroup({
+            title: 'Community plugins',
+            description: 'Install a plugin from its manifest, review what it may access, and approve commands.',
+        });
+        this.installPluginButton = new Gtk.Button({
+            child: new Adw.ButtonContent({icon_name: 'list-add-symbolic', label: 'Install Plugin…'}),
+            css_classes: ['flat'],
+        });
+        this.installPluginButton.connect('clicked', () => this.showInstallPlugin());
+        plugins.set_header_suffix(this.installPluginButton);
+        this.pluginsGroup = plugins;
+        this.pluginRows = [];
+        this.widgetsPage.add(plugins);
+        this._refreshPlugins();
+
         const presets = new Adw.PreferencesGroup({
             title: 'Presets',
             description: 'A preset replaces the widget layout and keeps the appearance.',
@@ -395,6 +415,7 @@ export class Editor {
                 this.dialog = dialog;
                 dialog.present(this.window);
             },
+            installPlugin: () => this.showInstallPlugin(),
         };
         const common = commonGroups(widget, ctx);
         for (const group of common)
@@ -727,6 +748,283 @@ export class Editor {
         this.about = about;
         about.present();
         return about;
+    }
+
+    // -- Community plugins -------------------------------------------------------
+    _pluginSubtitle(item) {
+        const manifest = item.manifest;
+        if (!manifest) {
+            if (item.error === 'no-plugin')
+                return 'Manifest missing';
+            if (item.error === 'too-large')
+                return 'Manifest too large';
+            if (item.reason === 'not-a-file')
+                return 'Manifest is not a regular file';
+            return 'Invalid manifest';
+        }
+        const state = item.reviewed ? 'Reviewed'
+            : item.changed ? 'Changed — review required' : 'Not reviewed';
+        const parts = [`${item.id} ${manifest.version}`, state];
+        if (manifest.source.type === 'command') {
+            parts.push(isApproved(pluginApprovalId(item.id), manifest.source.argv)
+                ? 'command approved' : 'command not approved');
+        }
+        return parts.join(' · ');
+    }
+
+    _refreshPlugins() {
+        if (!this.pluginsGroup)
+            return;
+        for (const row of this.pluginRows)
+            this.pluginsGroup.remove(row);
+        this.pluginRows = [];
+        const items = listInstalledPluginsSync();
+        if (!items.length) {
+            const row = new Adw.ActionRow({
+                title: 'No plugins installed',
+                subtitle: 'Choose Install Plugin… to add one from its manifest.json',
+                use_markup: false,
+            });
+            this.pluginsGroup.add(row);
+            this.pluginRows.push(row);
+            return;
+        }
+        for (const item of items) {
+            const manifest = item.manifest;
+            const row = new Adw.ActionRow({
+                title: manifest?.name ?? item.id,
+                subtitle: this._pluginSubtitle(item),
+                use_markup: false,
+                subtitle_lines: 2,
+            });
+            row.add_prefix(new Gtk.Image({
+                icon_name: manifest?.icon ?? 'application-x-addon-symbolic',
+            }));
+            if (manifest && !item.reviewed) {
+                const review = new Gtk.Button({
+                    label: item.changed ? 'Review changes' : 'Review',
+                    valign: Gtk.Align.CENTER,
+                });
+                review.connect('clicked', () => this.showPluginReview(item.id));
+                row.add_suffix(review);
+                row.reviewButton = review;
+            } else if (manifest?.source.type === 'command') {
+                const approved = isApproved(pluginApprovalId(item.id), manifest.source.argv);
+                const approveButton = new Gtk.Button({
+                    label: approved ? 'Re-approve' : 'Approve command',
+                    valign: Gtk.Align.CENTER,
+                });
+                approveButton.connect('clicked', () => this.showApproveCommand(item.id, manifest));
+                row.add_suffix(approveButton);
+                row.approveButton = approveButton;
+            }
+            const remove = new Gtk.Button({
+                icon_name: 'user-trash-symbolic',
+                valign: Gtk.Align.CENTER,
+                css_classes: ['flat'],
+                tooltip_text: `Remove ${manifest?.name ?? item.id}`,
+            });
+            remove.connect('clicked', () => this.confirmRemovePlugin(item));
+            row.add_suffix(remove);
+            row.removeButton = remove;
+            this.pluginsGroup.add(row);
+            this.pluginRows.push(row);
+        }
+    }
+
+    // The file chooser is only opened by a click; tests can call
+    // reviewInstallPath() directly.
+    showInstallPlugin() {
+        const dialog = new Gtk.FileDialog({title: 'Install Plugin', modal: true});
+        const filter = new Gtk.FileFilter({name: 'Plugin manifests (*.json)'});
+        filter.add_pattern('*.json');
+        filter.add_mime_type('application/json');
+        const filters = new Gio.ListStore({item_type: Gtk.FileFilter});
+        filters.append(filter);
+        dialog.set_filters(filters);
+        dialog.open(this.window, null, (source, result) => {
+            let file;
+            try {
+                file = source.open_finish(result);
+            } catch (_error) {
+                return; // cancelled
+            }
+            const path = file?.get_path();
+            if (!path) {
+                this.toast('Choose a local manifest.json file');
+                return;
+            }
+            this.reviewInstallPath(path);
+        });
+        return dialog;
+    }
+
+    reviewInstallPath(path) {
+        return readPluginManifest(path).then(inspection => {
+            if (this.registry.disposed)
+                return null;
+            return this._showInstallReview(inspection);
+        }, error => {
+            if (!this.registry.disposed)
+                this.toast(error.message);
+            return null;
+        });
+    }
+
+    _showInstallReview(inspection) {
+        const {manifest, text, sha256} = inspection;
+        const replace = listInstalledPluginsSync().some(item => item.id === manifest.id);
+        return this._pluginReviewDialog({
+            heading: replace ? `Replace ${manifest.name}?` : `Install ${manifest.name}?`,
+            body: replace
+                ? `A plugin with id “${manifest.id}” is already installed. Replace it with this manifest?`
+                : 'Review what this plugin may access, then install it.',
+            confirmLabel: replace ? 'Replace and Review' : 'Install and Review',
+            manifest,
+            onConfirm: async () => {
+                const result = await installPluginText(text, {replace, expectedSha256: sha256});
+                this.toast(`Installed ${result.manifest.name}`);
+                this._refreshPlugins();
+                if (this.editing)
+                    this._fillEditor();
+                if (result.manifest.source.type === 'command')
+                    this.showApproveCommand(result.id, result.manifest);
+            },
+        });
+    }
+
+    showPluginReview(id) {
+        const item = listInstalledPluginsSync().find(candidate => candidate.id === id);
+        if (!item?.manifest) {
+            this.toast('This plugin has no readable manifest to review');
+            return null;
+        }
+        return this._pluginReviewDialog({
+            heading: item.changed ? `Review changes to ${item.manifest.name}?`
+                : `Review ${item.manifest.name}?`,
+            body: item.changed
+                ? 'The manifest changed since your last review. The plugin is disabled until you review it again.'
+                : 'Review what this plugin may access, then enable it.',
+            confirmLabel: 'Review and Enable',
+            manifest: item.manifest,
+            onConfirm: async () => {
+                const result = await reviewPlugin(id, item.sha256);
+                this.toast(`${result.manifest.name} reviewed`);
+                this._refreshPlugins();
+                if (this.editing)
+                    this._fillEditor();
+                if (result.manifest.source.type === 'command')
+                    this.showApproveCommand(id, result.manifest);
+            },
+        });
+    }
+
+    _pluginReviewDialog({heading, body, confirmLabel, manifest, onConfirm}) {
+        const dialog = new Adw.AlertDialog({heading, body});
+        dialog.add_response('cancel', 'Cancel');
+        dialog.add_response('confirm', confirmLabel);
+        dialog.set_response_appearance('confirm', Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_default_response('cancel');
+        dialog.set_close_response('cancel');
+        const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 8});
+        box.append(new Gtk.Label({
+            label: reviewLines(manifest).join('\n'),
+            xalign: 0,
+            wrap: true,
+            selectable: true,
+            use_markup: false,
+        }));
+        if (manifest.source.type === 'command') {
+            box.append(new Gtk.Label({
+                label: 'The command stays blocked until you approve its exact arguments.',
+                xalign: 0,
+                wrap: true,
+                css_classes: ['dim-label'],
+            }));
+        }
+        dialog.set_extra_child(box);
+        dialog.connect('response', (_dialog, response) => {
+            if (response === 'confirm') {
+                Promise.resolve(onConfirm()).catch(error => {
+                    if (!this.registry.disposed)
+                        this.toast(error.message);
+                });
+            }
+        });
+        this.dialog = dialog;
+        dialog.present(this.window);
+        return dialog;
+    }
+
+    showApproveCommand(id, manifest) {
+        if (manifest.source.type !== 'command')
+            return null;
+        const argv = manifest.source.argv;
+        const approved = isApproved(pluginApprovalId(id), argv);
+        const dialog = new Adw.AlertDialog({
+            heading: `${approved ? 'Re-approve' : 'Approve'} command for ${manifest.name}?`,
+            body: 'It runs on this computer with your user permissions, without a shell, ' +
+                'with a time limit and bounded output. It can read your files and secrets ' +
+                'and use the network.',
+        });
+        dialog.add_response('cancel', 'Cancel');
+        dialog.add_response('approve', approved ? 'Re-approve' : 'Approve');
+        dialog.set_response_appearance('approve', Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_default_response('cancel');
+        dialog.set_close_response('cancel');
+        dialog.set_extra_child(new Gtk.Label({
+            label: formatArgv(argv),
+            xalign: 0,
+            wrap: true,
+            selectable: true,
+            css_classes: ['monospace'],
+        }));
+        dialog.connect('response', (_dialog, response) => {
+            if (response === 'approve') {
+                this.toast(approve(pluginApprovalId(id), argv)
+                    ? 'Command approved' : 'Could not save the approval');
+                this._refreshPlugins();
+            }
+        });
+        this.dialog = dialog;
+        dialog.present(this.window);
+        return dialog;
+    }
+
+    confirmRemovePlugin(item) {
+        const name = item.manifest?.name ?? item.id;
+        const dialog = new Adw.AlertDialog({
+            heading: `Remove ${name}?`,
+            body: 'Its files, review and command approval are removed. Widgets that use it ' +
+                'show “Plugin not installed”.',
+        });
+        dialog.add_response('cancel', 'Cancel');
+        dialog.add_response('remove', 'Remove');
+        dialog.set_response_appearance('remove', Adw.ResponseAppearance.DESTRUCTIVE);
+        dialog.set_default_response('cancel');
+        dialog.set_close_response('cancel');
+        dialog.connect('response', (_dialog, response) => {
+            if (response === 'remove') {
+                removePlugin(item.id).then(() => {
+                    if (this.registry.disposed)
+                        return;
+                    this.toast(`Removed ${name}`);
+                    this._refreshPlugins();
+                    if (this.editing)
+                        this._fillEditor();
+                }, error => {
+                    if (this.registry.disposed)
+                        return;
+                    this.toast(error.message);
+                    this._refreshPlugins();
+                    if (this.editing)
+                        this._fillEditor();
+                });
+            }
+        });
+        this.dialog = dialog;
+        dialog.present(this.window);
+        return dialog;
     }
 
     _openFolder() {

@@ -429,7 +429,6 @@ export function optionsGroup(widget, ctx) {
                         ctx.toast(approve(id, argv) ? 'Command approved' : 'Could not save the approval');
                         update();
                     }
-                    dialog.destroy();
                 });
                 ctx.present(dialog);
             });
@@ -533,12 +532,27 @@ function pluginRows(widget, ctx) {
     const id = widget.id;
     const available = ctx.plugins ? ctx.plugins() : listPluginsSync();
     const current = widget.options.plugin;
+    const installRow = () => {
+        const row = new Adw.ActionRow({
+            title: 'Install a plugin…',
+            subtitle: 'Choose a manifest.json, review its access, then install it',
+            activatable: true,
+            use_markup: false,
+        });
+        row.add_prefix(new Gtk.Image({icon_name: 'list-add-symbolic'}));
+        row.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
+        row.connect('activated', () => ctx.installPlugin?.());
+        return row;
+    };
     if (!available.length) {
-        return [new Adw.ActionRow({
+        const rows = [new Adw.ActionRow({
             title: 'No plugins installed',
-            subtitle: 'See plugins/README.md in the Widgetry repository to add one',
+            subtitle: 'Install one here, or see plugins/README.md in the Widgetry repository',
             use_markup: false, subtitle_selectable: true,
         })];
+        if (ctx.installPlugin)
+            rows.push(installRow());
+        return rows;
     }
     const ids = available.map(manifest => manifest.id);
     const labels = available.map(manifest => manifest.name);
@@ -569,6 +583,8 @@ function pluginRows(widget, ctx) {
                 return GLib.SOURCE_REMOVE;
             });
     })];
+    if (ctx.installPlugin)
+        rows.push(installRow());
     const manifest = available.find(item => item.id === current);
     if (!manifest)
         return rows;

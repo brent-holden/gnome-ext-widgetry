@@ -1,12 +1,17 @@
 // Community widgets: declarative plugins (API 2): manifest checks,
-// templates, settings, the source address and the card model. This side only
-// reads plugins whose review (plugins.json, bound to the manifest's SHA-256)
-// still holds; installing and reviewing are documented in plugins/README.md.
+// templates, settings, the source address and the card model. The runtime
+// only reads plugins whose review (plugins.json, bound to the manifest's
+// SHA-256) still holds. The write side below installs, reviews and revokes
+// them for Settings; plugins/README.md documents both paths.
 
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+import {pluginApprovalId, revoke as revokeApproval} from './approvals.js';
 import {hasForbiddenControls} from './config.js';
-import {readTextAsync} from './io.js';
+import {
+    makeDirectories, queryInfoAsync, readTextAsync, writePrivateAsync,
+} from './io.js';
 
 export const API = 2;
 export const MAX_MANIFEST = 64 * 1024;
@@ -23,10 +28,18 @@ const PATH_SEGMENT_RE = /^(?:[A-Za-z_][A-Za-z0-9_-]{0,63}|[0-9]{1,4})$/;
 export const FILTERS = ['round', 'round1', 'upper', 'lower', 'percent', 'thousands'];
 const KINDS = ['text', 'int', 'switch', 'choice'];
 
-export class PluginError extends Error {}
+export class PluginError extends Error {
+    constructor(message, code = null) {
+        super(message);
+        this.name = 'PluginError';
+        this.code = code;
+    }
+}
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isInt = value => Number.isInteger(value);
+const isNotFound = error => error instanceof GLib.Error &&
+    error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND);
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f]/;
 
@@ -417,14 +430,54 @@ export function validateManifest(raw) {
 
 export function parseManifest(text) {
     if (text.length > MAX_MANIFEST)
-        throw new PluginError('the manifest is too large');
+        throw new PluginError('the manifest is too large', 'too-large');
     let raw;
     try {
         raw = JSON.parse(text);
     } catch (error) {
-        throw new PluginError(`the manifest is not valid JSON: ${error.message}`);
+        throw new PluginError(`the manifest is not valid JSON: ${error.message}`, 'malformed');
     }
     return validateManifest(raw);
+}
+
+// The review text shown before a plugin is installed or re-reviewed. It
+// lists every capability the manifest declares, including commands.
+export function reviewLines(manifest) {
+    const lines = [`${manifest.name} ${manifest.version}` +
+        (manifest.author ? ` by ${manifest.author}` : '')];
+    if (manifest.description)
+        lines.push(manifest.description);
+    const source = manifest.source;
+    if (source.type === 'http-json')
+        lines.push(`Fetches: ${source.url}`);
+    else if (source.type === 'file')
+        lines.push(`Reads: ${source.path} (${source.format})`);
+    else
+        lines.push(`Runs: ${formatArgv(source.argv)}`);
+    lines.push(`May contact: ${manifest.permissions.hosts.join(', ') || 'nothing'}`);
+    lines.push(`May read: ${manifest.permissions.files.join(', ') || 'no files'}`);
+    if (manifest.api >= 2) {
+        const commands = manifest.permissions.commands ?? [];
+        if (source.type === 'command')
+            lines.push(`May run: ${commands.length ? commands.map(formatArgv).join('; ') : 'no commands'}`);
+        else if (commands.length)
+            lines.push(`Declares commands it cannot run: ${commands.map(formatArgv).join('; ')}`);
+    }
+    lines.push(`Refreshes at most every ${manifest.refresh} s.`);
+    if (source.type === 'command') {
+        lines.push('Runs on this computer with your user permissions.');
+        lines.push('It can read your files and secrets and use the network.');
+    } else {
+        lines.push('It cannot run commands.');
+    }
+    return lines;
+}
+
+// True when a re-review must show different access. Commands are part of the
+// permission set for API 2.
+export function permissionsChanged(old, now) {
+    return old === null || old === undefined ||
+        !jsonEqual(old.permissions, now.permissions) || !jsonEqual(old.source, now.source);
 }
 
 // -- Settings, addresses and the card ----------------------------------------
@@ -515,11 +568,18 @@ export function pluginsDir() {
     return GLib.build_filenamev([GLib.getenv('XDG_DATA_HOME') || GLib.get_user_data_dir(), 'widgetry', 'plugins']);
 }
 
-function grantsPath() {
+export function grantsPath() {
     return GLib.build_filenamev([GLib.getenv('XDG_STATE_HOME') || GLib.get_user_state_dir(), 'widgetry', 'plugins.json']);
 }
 
+export function manifestPath(id) {
+    if (!ID_RE.test(id))
+        throw new PluginError(`not a plugin id: ${id}`, 'invalid-id');
+    return GLib.build_filenamev([pluginsDir(), id, 'manifest.json']);
+}
+
 const sha256 = text => GLib.compute_checksum_for_string(GLib.ChecksumType.SHA256, text, -1);
+const sha256Bytes = bytes => GLib.compute_checksum_for_data(GLib.ChecksumType.SHA256, bytes);
 
 function grantsFrom(text) {
     try {
@@ -528,6 +588,97 @@ function grantsFrom(text) {
     } catch (_error) {
         return {};
     }
+}
+
+const MAX_GRANTS = 1024 * 1024;
+
+// plugins.json is small, but it must not be a FIFO or an unbounded file. A
+// symlinked grants file is followed here (dotfile setups) because the merge
+// preserves its grants; the subsequent atomic write replaces the link.
+function readGrantsTextSync() {
+    const path = grantsPath();
+    let info;
+    try {
+        info = Gio.File.new_for_path(path).query_info(
+            'standard::type,standard::size', Gio.FileQueryInfoFlags.NONE, null);
+    } catch (error) {
+        if (isNotFound(error))
+            return null;
+        throw new PluginError('could not read the review file', 'grants-unreadable');
+    }
+    if (info.get_file_type() !== Gio.FileType.REGULAR)
+        throw new PluginError('the review file is not a regular file', 'unsafe-path');
+    if (info.get_size() > MAX_GRANTS)
+        throw new PluginError('the review file is too large', 'too-large');
+    const text = readSync(path);
+    if (text === null)
+        throw new PluginError('could not read the review file', 'grants-unreadable');
+    return text;
+}
+
+function grantsForListing() {
+    try {
+        return grantsFrom(readGrantsTextSync() ?? '{}');
+    } catch (_error) {
+        return {};
+    }
+}
+
+// The whole grants file, so a write preserves manual grants and any fields a
+// newer/older tool added. Invalid JSON is replaced only after a successful
+// read of everything that can be preserved.
+function readGrantsRaw() {
+    const text = readGrantsTextSync();
+    if (text !== null) {
+        try {
+            const raw = JSON.parse(text);
+            if (isObject(raw))
+                return {...raw, plugins: isObject(raw.plugins) ? raw.plugins : {}};
+        } catch (_error) {
+            // Fall through to an empty, valid file.
+        }
+    }
+    return {version: 1, plugins: {}};
+}
+
+function grantsJson(raw) {
+    return `${JSON.stringify({...raw, version: 1, plugins: raw.plugins}, null, 2)}\n`;
+}
+
+function writePrivateSync(path, text) {
+    GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o700);
+    // Same policy as writePrivateAsync(): replace the destination itself (not
+    // a symlink target) and leave the file at 0600.
+    Gio.File.new_for_path(path).replace_contents(
+        new TextEncoder().encode(text), null, false,
+        Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+}
+
+// Serialise read/modify/write transactions in this process so two installs
+// cannot drop each other's grant.
+let grantsQueue = Promise.resolve();
+
+function updateGrants(mutate, cancellable = null) {
+    const run = grantsQueue.then(async () => {
+        const raw = readGrantsRaw();
+        const plugins = {...raw.plugins};
+        const result = await mutate(plugins);
+        await makeDirectories(GLib.path_get_dirname(grantsPath()), cancellable);
+        await checkWritableDestination(grantsPath(), cancellable);
+        await writePrivateAsync(grantsPath(), grantsJson({...raw, plugins}), cancellable);
+        return result;
+    });
+    grantsQueue = run.catch(() => {});
+    return run;
+}
+
+function updateGrantsSync(mutate) {
+    const raw = readGrantsRaw();
+    const plugins = {...raw.plugins};
+    const result = mutate(plugins);
+    checkWritableDestinationSync(grantsPath());
+    writePrivateSync(grantsPath(), grantsJson({...raw, plugins}));
+    return result;
 }
 
 function check(id, manifestText, grantsText) {
@@ -542,6 +693,11 @@ function check(id, manifestText, grantsText) {
     } catch (_error) {
         return {manifest: null, error: 'bad-reply'};
     }
+}
+
+// The CLI's old name for the same review check.
+export function checkPlugin(id, manifestText, grantsText) {
+    return check(id, manifestText, grantsText);
 }
 
 // {manifest, error}: error is no-plugin, not-approved or bad-reply.
@@ -562,10 +718,11 @@ function readSync(path) {
     }
 }
 
-// Every reviewed plugin, for the preferences window (small local files).
+// Every reviewed plugin, for the preferences window. The bounded NOFOLLOW
+// read keeps a FIFO or huge manifest from blocking/exhausting prefs.
 export function listPluginsSync() {
     const result = [];
-    const grantsText = readSync(grantsPath());
+    const grants = grantsForListing();
     let dir;
     try {
         dir = GLib.Dir.open(pluginsDir(), 0);
@@ -575,10 +732,551 @@ export function listPluginsSync() {
     for (let name = dir.read_name(); name !== null; name = dir.read_name()) {
         if (!ID_RE.test(name))
             continue;
-        const {manifest} = check(name, readSync(GLib.build_filenamev([pluginsDir(), name, 'manifest.json'])), grantsText);
-        if (manifest)
+        let decoded;
+        try {
+            decoded = readPluginManifestSync(GLib.build_filenamev([pluginsDir(), name, 'manifest.json']));
+        } catch (_error) {
+            continue;
+        }
+        const {manifest, text} = decoded;
+        const grant = grants[name];
+        if (manifest.id === name && isObject(grant) && grant.sha256 === sha256(text))
             result.push(manifest);
     }
     dir.close();
     return result.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+}
+
+// -- Installing, reviewing and revoking --------------------------------------
+const hasUtf8Bom = bytes => bytes.length >= 3 &&
+    bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
+
+function decodeManifest(bytes) {
+    if (bytes.length > MAX_MANIFEST)
+        throw new PluginError('the manifest is too large', 'too-large');
+    if (hasUtf8Bom(bytes))
+        throw new PluginError('the manifest is not valid JSON: unexpected UTF-8 BOM', 'malformed');
+    let text;
+    try {
+        text = new TextDecoder('utf-8', {fatal: true, ignoreBOM: false}).decode(bytes);
+    } catch (error) {
+        throw new PluginError(`the manifest is not valid JSON: ${error.message}`, 'malformed');
+    }
+    let manifest;
+    try {
+        manifest = parseManifest(text);
+    } catch (error) {
+        if (error instanceof PluginError) {
+            error.code ??= 'invalid-manifest';
+            throw error;
+        }
+        throw new PluginError(`the manifest is not valid JSON: ${error.message}`, 'malformed');
+    }
+    return {manifest, text, sha256: sha256Bytes(bytes)};
+}
+
+function loadBytesAsync(path, cancellable) {
+    return new Promise((resolve, reject) => {
+        Gio.File.new_for_path(path).load_contents_async(cancellable, (file, result) => {
+            try {
+                const [ok, contents] = file.load_contents_finish(result);
+                resolve(ok ? contents : null);
+            } catch (error) {
+                reject(error);
+            }
+        });
+    });
+}
+
+async function readManifestBytes(path, cancellable) {
+    const info = await queryInfoAsync(path, 'standard::type,standard::size',
+        Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, cancellable);
+    if (!info || info.get_file_type() !== Gio.FileType.REGULAR)
+        throw new PluginError('choose a plugin manifest file', 'not-a-file');
+    if (info.get_size() > MAX_MANIFEST)
+        throw new PluginError('the manifest is too large', 'too-large');
+    let bytes;
+    try {
+        bytes = await loadBytesAsync(path, cancellable);
+    } catch (_error) {
+        throw new PluginError('could not read the manifest', 'unreadable');
+    }
+    if (bytes === null)
+        throw new PluginError('could not read the manifest', 'unreadable');
+    if (bytes.length > MAX_MANIFEST)
+        throw new PluginError('the manifest is too large', 'too-large');
+    return bytes;
+}
+
+function readManifestBytesSync(path) {
+    let info;
+    try {
+        info = Gio.File.new_for_path(path).query_info(
+            'standard::type,standard::size', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+    } catch (error) {
+        if (error instanceof GLib.Error && error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND))
+            throw new PluginError('no plugin manifest', 'no-plugin');
+        throw new PluginError('choose a plugin manifest file', 'not-a-file');
+    }
+    if (info.get_file_type() !== Gio.FileType.REGULAR)
+        throw new PluginError('choose a plugin manifest file', 'not-a-file');
+    if (info.get_size() > MAX_MANIFEST)
+        throw new PluginError('the manifest is too large', 'too-large');
+    let bytes;
+    try {
+        const [ok, contents] = GLib.file_get_contents(path);
+        if (!ok)
+            throw new Error('read failed');
+        bytes = contents;
+    } catch (_error) {
+        throw new PluginError('could not read the manifest', 'unreadable');
+    }
+    if (bytes.length > MAX_MANIFEST)
+        throw new PluginError('the manifest is too large', 'too-large');
+    return bytes;
+}
+
+// Reads and validates a candidate manifest without installing it. The
+// returned text/sha256 are exactly what an install will store and grant.
+export async function readPluginManifest(path, cancellable = null) {
+    return decodeManifest(await readManifestBytes(path, cancellable));
+}
+
+export function readPluginManifestSync(path) {
+    return decodeManifest(readManifestBytesSync(path));
+}
+
+// Short aliases for callers that describe the operation as an inspection.
+export const inspectPlugin = readPluginManifest;
+export const inspectPluginSync = readPluginManifestSync;
+
+function grantEntry(plugins, manifest, digest, source) {
+    const previous = isObject(plugins[manifest.id]) ? plugins[manifest.id] : {};
+    // Keep the manual format: {sha256}. Fields a previous tool recorded are
+    // preserved, but a new review does not need to add any.
+    const entry = {...previous, sha256: digest};
+    if (source)
+        entry.source = source;
+    plugins[manifest.id] = entry;
+    return entry;
+}
+
+function fileTypeSync(path) {
+    try {
+        return Gio.File.new_for_path(path).query_file_type(
+            Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+    } catch (_error) {
+        return null;
+    }
+}
+
+function unsafeDestination() {
+    return new PluginError('the destination is not a regular file', 'unsafe-path');
+}
+
+// A write may create a missing file, replace a regular file, or replace a
+// symlink (REPLACE_DESTINATION). It must never open a FIFO, socket, device or
+// directory: a FIFO in particular would block the writer forever.
+function checkWritableDestinationSync(path) {
+    const type = fileTypeSync(path);
+    if (type === null || type === Gio.FileType.UNKNOWN ||
+            type === Gio.FileType.REGULAR || type === Gio.FileType.SYMBOLIC_LINK)
+        return;
+    throw unsafeDestination();
+}
+
+async function checkWritableDestination(path, cancellable) {
+    const info = await queryInfoAsync(path, 'standard::type',
+        Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, cancellable);
+    if (!info)
+        return; // missing
+    const type = info.get_file_type();
+    if (type === Gio.FileType.UNKNOWN || type === Gio.FileType.REGULAR ||
+            type === Gio.FileType.SYMBOLIC_LINK)
+        return;
+    throw unsafeDestination();
+}
+
+// Creates the plugin's own directory without following a planted symlink or
+// chmodding an existing directory. The final NOFOLLOW check is what keeps a
+// write inside pluginsDir().
+async function preparePluginDirectory(directory, cancellable) {
+    await makeDirectories(directory, cancellable);
+    const info = await queryInfoAsync(directory, 'standard::type',
+        Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, cancellable);
+    if (!info || info.get_file_type() !== Gio.FileType.DIRECTORY)
+        throw new PluginError('the plugin folder is a link or not a folder', 'unsafe-path');
+}
+
+function preparePluginDirectorySync(directory) {
+    GLib.mkdir_with_parents(directory, 0o700);
+    let info;
+    try {
+        info = Gio.File.new_for_path(directory).query_info(
+            'standard::type', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+    } catch (_error) {
+        throw new PluginError('the plugin folder is a link or not a folder', 'unsafe-path');
+    }
+    if (info.get_file_type() !== Gio.FileType.DIRECTORY)
+        throw new PluginError('the plugin folder is a link or not a folder', 'unsafe-path');
+}
+
+async function installDecoded(decoded, {replace = false, source = null, expectedSha256 = null} = {}, cancellable = null) {
+    const {manifest, text, sha256: digest} = decoded;
+    if (expectedSha256 && digest !== expectedSha256)
+        throw new PluginError('the manifest changed before it was installed', 'hash-changed');
+    const id = manifest.id;
+    const directory = GLib.build_filenamev([pluginsDir(), id]);
+    const path = manifestPath(id);
+    const directoryType = fileTypeSync(directory);
+    if (directoryType === Gio.FileType.SYMBOLIC_LINK)
+        throw new PluginError('the plugin folder is a link or not a folder', 'unsafe-path');
+    const exists = directoryType === Gio.FileType.DIRECTORY ||
+        fileTypeSync(path) === Gio.FileType.REGULAR;
+    if (exists && !replace)
+        throw new PluginError(`plugin ${id} is already installed`, 'duplicate-id');
+    // Fail before writing anything if the grants file itself cannot be read
+    // and merged safely.
+    readGrantsRaw();
+    // Write the manifest first: a grant is never written for a file that did
+    // not make it to disk. preparePluginDirectory rejects a symlinked folder
+    // and leaves an existing folder's mode alone.
+    await preparePluginDirectory(directory, cancellable);
+    await checkWritableDestination(path, cancellable);
+    await writePrivateAsync(path, text, cancellable);
+    await updateGrants(plugins => grantEntry(plugins, manifest, digest, source), cancellable);
+    return {id, manifest, sha256: digest, replaced: exists};
+}
+
+function installDecodedSync(decoded, {replace = false, source = null, expectedSha256 = null} = {}) {
+    const {manifest, text, sha256: digest} = decoded;
+    if (expectedSha256 && digest !== expectedSha256)
+        throw new PluginError('the manifest changed before it was installed', 'hash-changed');
+    const id = manifest.id;
+    const directory = GLib.build_filenamev([pluginsDir(), id]);
+    const path = manifestPath(id);
+    const directoryType = fileTypeSync(directory);
+    if (directoryType === Gio.FileType.SYMBOLIC_LINK)
+        throw new PluginError('the plugin folder is a link or not a folder', 'unsafe-path');
+    const exists = directoryType === Gio.FileType.DIRECTORY ||
+        fileTypeSync(path) === Gio.FileType.REGULAR;
+    if (exists && !replace)
+        throw new PluginError(`plugin ${id} is already installed`, 'duplicate-id');
+    readGrantsRaw();
+    preparePluginDirectorySync(directory);
+    checkWritableDestinationSync(path);
+    writePrivateSync(path, text);
+    updateGrantsSync(plugins => grantEntry(plugins, manifest, digest, source));
+    return {id, manifest, sha256: digest, replaced: exists};
+}
+
+// Installs a manifest file. By default an existing id is refused; pass
+// {replace: true} after reviewing the replacement.
+export async function installPluginFile(path, options = {}, cancellable = null) {
+    return installDecoded(await readPluginManifest(path, cancellable), options, cancellable);
+}
+
+export function installPluginFileSync(path, options = {}) {
+    return installDecodedSync(readPluginManifestSync(path), options);
+}
+
+export async function installPluginText(text, options = {}, cancellable = null) {
+    return installDecoded(decodeManifest(new TextEncoder().encode(text)), options, cancellable);
+}
+
+export function installPluginTextSync(text, options = {}) {
+    return installDecodedSync(decodeManifest(new TextEncoder().encode(text)), options);
+}
+
+// A path, the manifest text, or a readPluginManifest() result.
+export async function installPlugin(source, options = {}, cancellable = null) {
+    if (isObject(source) && typeof source.path === 'string')
+        return installPluginFile(source.path, options, cancellable);
+    if (isObject(source) && typeof source.text === 'string')
+        return installPluginText(source.text, options, cancellable);
+    if (typeof source !== 'string')
+        throw new PluginError('a manifest file or its text is required', 'invalid-manifest');
+    return /^\s*[[{]/.test(source) && source.length <= MAX_MANIFEST + 1
+        ? installPluginText(source, options, cancellable)
+        : installPluginFile(source, options, cancellable);
+}
+
+export function installPluginSync(source, options = {}) {
+    if (isObject(source) && typeof source.path === 'string')
+        return installPluginFileSync(source.path, options);
+    if (isObject(source) && typeof source.text === 'string')
+        return installPluginTextSync(source.text, options);
+    if (typeof source !== 'string')
+        throw new PluginError('a manifest file or its text is required', 'invalid-manifest');
+    return /^\s*[[{]/.test(source) && source.length <= MAX_MANIFEST + 1
+        ? installPluginTextSync(source, options)
+        : installPluginFileSync(source, options);
+}
+
+export const installPluginManifest = installPluginText;
+export const installPluginManifestSync = installPluginTextSync;
+
+// Grants the manifest currently on disk. expectedSha256 binds the action to
+// the text the user actually reviewed.
+export async function reviewPlugin(id, expectedSha256 = null, cancellable = null) {
+    if (!ID_RE.test(id))
+        throw new PluginError(`not a plugin id: ${id}`, 'invalid-id');
+    let decoded;
+    try {
+        decoded = await readPluginManifest(manifestPath(id), cancellable);
+    } catch (error) {
+        if (error instanceof PluginError && (error.code === 'not-a-file' || error.code === 'no-plugin'))
+            throw new PluginError(`${id} is not installed`, 'no-plugin');
+        throw error;
+    }
+    const {manifest, text} = decoded;
+    const digest = sha256(text);
+    if (expectedSha256 && digest !== expectedSha256)
+        throw new PluginError('the manifest changed while it was being reviewed', 'hash-changed');
+    if (manifest.id !== id)
+        throw new PluginError('the manifest id does not match its folder', 'bad-reply');
+    await updateGrants(plugins => grantEntry(plugins, manifest, digest, null), cancellable);
+    return {id, manifest, sha256: digest};
+}
+
+export function reviewPluginSync(id, expectedSha256 = null) {
+    if (!ID_RE.test(id))
+        throw new PluginError(`not a plugin id: ${id}`, 'invalid-id');
+    let decoded;
+    try {
+        decoded = readPluginManifestSync(manifestPath(id));
+    } catch (error) {
+        if (error instanceof PluginError && (error.code === 'not-a-file' || error.code === 'no-plugin'))
+            throw new PluginError(`${id} is not installed`, 'no-plugin');
+        throw error;
+    }
+    const {manifest, text} = decoded;
+    const digest = sha256(text);
+    if (expectedSha256 && digest !== expectedSha256)
+        throw new PluginError('the manifest changed while it was being reviewed', 'hash-changed');
+    if (manifest.id !== id)
+        throw new PluginError('the manifest id does not match its folder', 'bad-reply');
+    updateGrantsSync(plugins => grantEntry(plugins, manifest, digest, null));
+    return {id, manifest, sha256: digest};
+}
+
+// Removes the review grant and the command approval, but leaves the files so
+// the plugin can be reviewed again.
+export async function revokePlugin(id) {
+    if (!ID_RE.test(id))
+        throw new PluginError(`not a plugin id: ${id}`, 'invalid-id');
+    const existed = await updateGrants(plugins => {
+        const had = Object.hasOwn(plugins, id);
+        delete plugins[id];
+        return had;
+    });
+    try {
+        revokeApproval(pluginApprovalId(id));
+    } catch (_error) {
+        // Revoking the grant is what disables the plugin.
+    }
+    return existed;
+}
+
+export function revokePluginSync(id) {
+    if (!ID_RE.test(id))
+        throw new PluginError(`not a plugin id: ${id}`, 'invalid-id');
+    const existed = updateGrantsSync(plugins => {
+        const had = Object.hasOwn(plugins, id);
+        delete plugins[id];
+        return had;
+    });
+    try {
+        revokeApproval(pluginApprovalId(id));
+    } catch (_error) {
+        // Revoking the grant is what disables the plugin.
+    }
+    return existed;
+}
+
+// Removes a plugin tree without following symlinks. Returns whether anything
+// was removed; a real failure throws so the caller cannot claim success while
+// files remain.
+function removeTreeSync(path) {
+    const file = Gio.File.new_for_path(path);
+    let type;
+    try {
+        type = file.query_file_type(Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+    } catch (error) {
+        if (isNotFound(error))
+            return false;
+        throw new PluginError(`could not inspect ${path}: ${error.message}`, 'remove-failed');
+    }
+    if (type === Gio.FileType.UNKNOWN)
+        return false;
+    if (type === Gio.FileType.DIRECTORY) {
+        let children;
+        try {
+            children = file.enumerate_children(
+                'standard::name', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+        } catch (error) {
+            throw new PluginError(`could not list ${path}: ${error.message}`, 'remove-failed');
+        }
+        try {
+            let child;
+            while ((child = children.next_file(null)) !== null)
+                removeTreeSync(GLib.build_filenamev([path, child.get_name()]));
+        } catch (error) {
+            if (error instanceof PluginError)
+                throw error;
+            throw new PluginError(`could not read ${path}: ${error.message}`, 'remove-failed');
+        } finally {
+            try {
+                children.close(null);
+            } catch (_error) {
+                // Closing an enumerator cannot lose data.
+            }
+        }
+    }
+    try {
+        file.delete(null);
+    } catch (error) {
+        if (isNotFound(error))
+            return false;
+        throw new PluginError(`could not remove ${path}: ${error.message}`, 'remove-failed');
+    }
+    return true;
+}
+
+async function removePluginFiles(id) {
+    const directory = GLib.build_filenamev([pluginsDir(), id]);
+    let removed = false;
+    let fileError = null;
+    try {
+        removed = removeTreeSync(directory);
+    } catch (error) {
+        fileError = error;
+    }
+    let grant = false;
+    let grantError = null;
+    try {
+        grant = await revokePlugin(id);
+    } catch (error) {
+        grantError = error;
+    }
+    if (fileError || grantError) {
+        const parts = [];
+        if (fileError)
+            parts.push(fileError.message);
+        parts.push(grantError ? `could not update the review: ${grantError.message}`
+            : 'its review and command approval were revoked');
+        throw new PluginError(parts.join('; '), 'remove-failed');
+    }
+    return removed || grant;
+}
+
+function removePluginFilesSync(id) {
+    const directory = GLib.build_filenamev([pluginsDir(), id]);
+    let removed = false;
+    let fileError = null;
+    try {
+        removed = removeTreeSync(directory);
+    } catch (error) {
+        fileError = error;
+    }
+    let grant = false;
+    let grantError = null;
+    try {
+        grant = revokePluginSync(id);
+    } catch (error) {
+        grantError = error;
+    }
+    if (fileError || grantError) {
+        const parts = [];
+        if (fileError)
+            parts.push(fileError.message);
+        parts.push(grantError ? `could not update the review: ${grantError.message}`
+            : 'its review and command approval were revoked');
+        throw new PluginError(parts.join('; '), 'remove-failed');
+    }
+    return removed || grant;
+}
+
+// Removes the installed files, the grant and the command approval.
+export async function removePlugin(id) {
+    if (!ID_RE.test(id))
+        throw new PluginError(`not a plugin id: ${id}`, 'invalid-id');
+    return removePluginFiles(id);
+}
+
+export function removePluginSync(id) {
+    if (!ID_RE.test(id))
+        throw new PluginError(`not a plugin id: ${id}`, 'invalid-id');
+    return removePluginFilesSync(id);
+}
+
+// Every installed plugin, reviewed or not, with the state Settings shows.
+// reviewed is true only when the grant matches the exact manifest on disk.
+export function listInstalledPluginsSync() {
+    const grants = grantsForListing();
+    const result = [];
+    let dir;
+    try {
+        dir = GLib.Dir.open(pluginsDir(), 0);
+    } catch (_error) {
+        return result;
+    }
+    for (let name = dir.read_name(); name !== null; name = dir.read_name()) {
+        if (!ID_RE.test(name) || !GLib.file_test(
+            GLib.build_filenamev([pluginsDir(), name]), GLib.FileTest.IS_DIR))
+            continue;
+        const path = GLib.build_filenamev([pluginsDir(), name, 'manifest.json']);
+        const grant = isObject(grants[name]) ? grants[name] : null;
+        let manifest = null;
+        let error = null;
+        let reason = null;
+        let digest = null;
+        let reviewed = false;
+        let bytes;
+        try {
+            bytes = readManifestBytesSync(path);
+        } catch (readError) {
+            error = readError.code === 'no-plugin' ? 'no-plugin'
+                : readError.code === 'too-large' ? 'too-large' : 'bad-reply';
+            reason = readError.code ?? 'unreadable';
+        }
+        if (bytes) {
+            digest = sha256Bytes(bytes);
+            try {
+                const decoded = decodeManifest(bytes);
+                if (decoded.manifest.id !== name) {
+                    error = 'bad-reply';
+                    reason = 'wrong-id';
+                } else {
+                    manifest = decoded.manifest;
+                    digest = sha256(decoded.text);
+                    reviewed = grant?.sha256 === digest;
+                    if (!reviewed)
+                        error = 'not-approved';
+                }
+            } catch (decodeError) {
+                error = decodeError.code === 'too-large' ? 'too-large' : 'bad-reply';
+                reason = decodeError.code ?? 'invalid-manifest';
+            }
+        }
+        result.push({
+            id: name, manifest, error, reason, reviewed, sha256: digest, grant,
+            changed: Boolean(grant) && !reviewed && error === 'not-approved',
+        });
+    }
+    dir.close();
+    const sortName = item => (item.manifest ? item.manifest.name : item.id).toLowerCase();
+    return result.sort((a, b) => sortName(a).localeCompare(sortName(b)));
+}
+
+export function listPluginStatusSync() {
+    return listInstalledPluginsSync();
+}
+
+export async function listInstalledPlugins() {
+    return listInstalledPluginsSync();
+}
+
+export async function listUnreviewedPlugins() {
+    return listInstalledPluginsSync().filter(item => !item.reviewed);
 }

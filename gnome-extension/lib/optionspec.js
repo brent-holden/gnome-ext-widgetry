@@ -332,7 +332,7 @@ export const OPTION_SPEC = {
         ],
     },
     plugin: {
-        description: 'Install plugins manually and record their review; see plugins/README.md in the Widgetry repository. A plugin can only fetch the hosts and read the files it declares. API 2 plugins may also run a declared command with your user permissions after approval; commands can read your files and secrets and use the network.',
+        description: 'Install and review plugins in Settings, or see plugins/README.md in the Widgetry repository for the manual path. A plugin can only fetch the hosts and read the files it declares. API 2 plugins may also run a declared command with your user permissions after approval; commands can read your files and secrets and use the network.',
         rows: [{key: 'plugin', keys: ['plugin', 'settings'], kind: 'plugin', label: 'Plugin'}],
     },
     radar: {
