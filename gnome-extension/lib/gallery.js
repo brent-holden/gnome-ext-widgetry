@@ -1,11 +1,38 @@
 // The widget gallery: categories, search and suggestions, ported from the
-// retired Python editor. tests/js/gallery.test.js checks it against the
-// frozen tests/fixtures/gallery_expected.json. suggest() is pure; the prefs
-// window gathers the signals.
+// retired Python editor. tests/js/gallery.test.js checks the legacy exports
+// against the frozen tests/fixtures/gallery_expected.json. suggest() is pure;
+// the prefs window gathers the signals.
+//
+// The catalog has one combined source. LEGACY_* are the frozen Python-oracle
+// values; EXTRA_* hold post-oracle types. mergeCategories() composes them by
+// category id, and CATEGORIES/KEYWORDS are the combined values consumed by
+// categoryOf(), matches(), search() and prefs/dialogs.js. New types go in
+// EXTRA_* so adding one never rewrites the frozen fixture.
 
 import {WIDGET_TYPES} from './optionspec.js';
 
-export const CATEGORIES = [
+// Merge [id, label, types] entries by id: an extra entry with an existing id
+// appends its types (the legacy label wins), while a new id adds one group.
+// Neither input is mutated.
+export function mergeCategories(base, extra) {
+    const merged = base.map(([id, label, types]) => [id, label, [...types]]);
+    const index = new Map(merged.map(([id], position) => [id, position]));
+    for (const [id, label, types] of extra) {
+        if (index.has(id)) {
+            const existing = merged[index.get(id)][2];
+            for (const type of types) {
+                if (!existing.includes(type))
+                    existing.push(type);
+            }
+        } else {
+            index.set(id, merged.length);
+            merged.push([id, label, [...types]]);
+        }
+    }
+    return merged;
+}
+
+export const LEGACY_CATEGORIES = [
     ['time', 'Time & Planning', ['clock', 'world_clock', 'calendar', 'next_meeting', 'tasks', 'pomodoro']],
     ['system', 'System', ['cpu', 'cores', 'memory', 'disk', 'disk_io', 'network', 'netperf', 'battery', 'devices', 'temperature', 'gpu', 'processes', 'uptime', 'system', 'updates', 'backup']],
     ['outdoors', 'Weather & Sky', ['weather', 'wind', 'air_quality', 'radar', 'sky', 'stargazing', 'iss']],
@@ -14,8 +41,14 @@ export const CATEGORIES = [
     ['desk', 'On Your Desk', ['note', 'fact', 'now_playing', 'photo', 'clipboard', 'template', 'command', 'plugin']],
 ];
 
+// Post-oracle types only. Entries use the same [id, label, types] shape; use
+// an existing id to join a group, or a new unique id/label for a new group.
+export const EXTRA_CATEGORIES = [];
+
+export const CATEGORIES = mergeCategories(LEGACY_CATEGORIES, EXTRA_CATEGORIES);
+
 // Extra words people search for.
-export const KEYWORDS = {
+export const LEGACY_KEYWORDS = {
     clock: 'time date',
     world_clock: 'timezone time zone cities',
     calendar: 'events agenda month',
@@ -65,6 +98,11 @@ export const KEYWORDS = {
     command: 'script shell output',
     plugin: 'community plugin custom json extension addon',
 };
+
+// Post-oracle search words, keyed by type.
+export const EXTRA_KEYWORDS = {};
+
+export const KEYWORDS = {...LEGACY_KEYWORDS, ...EXTRA_KEYWORDS};
 
 export const MAX_SUGGESTIONS = 4;
 

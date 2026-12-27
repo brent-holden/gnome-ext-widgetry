@@ -1,0 +1,256 @@
+{
+ "schema": 1,
+ "description": "Shell-harness coverage. configs lists every shell config and its exact type list; coverage names the files whose union must equal config.js WIDGET_TYPES; generated names the files written by make-coverage.js; layouts is the allowed model.layout set per type.",
+ "coverage": [
+  "config.json",
+  "extra-config.json",
+  "legacy-coverage.json"
+ ],
+ "generated": [
+  "legacy-coverage.json"
+ ],
+ "configs": {
+  "config.json": [
+   "note",
+   "note",
+   "note",
+   "note",
+   "clock",
+   "cpu",
+   "memory",
+   "disk",
+   "network",
+   "battery",
+   "temperature",
+   "system",
+   "fact",
+   "weather",
+   "netperf",
+   "now_playing",
+   "calendar",
+   "processes",
+   "gpu",
+   "world_clock",
+   "cores",
+   "disk_io",
+   "sky",
+   "devices",
+   "updates",
+   "wind",
+   "template",
+   "command",
+   "next_meeting",
+   "transit",
+   "stocks",
+   "github",
+   "email",
+   "tasks",
+   "backup",
+   "pomodoro",
+   "clipboard",
+   "photo",
+   "plugin"
+  ],
+  "extra-config.json": [
+   "server_status",
+   "pihole",
+   "syncthing"
+  ],
+  "legacy-coverage.json": [
+   "air_quality",
+   "home_assistant",
+   "iss",
+   "packages",
+   "radar",
+   "rss",
+   "sports",
+   "stargazing",
+   "uptime"
+  ],
+  "dual-monitor-config.json": [
+   "note",
+   "clock",
+   "note",
+   "clock"
+  ],
+  "min-distance-config.json": [
+   "note",
+   "note"
+  ],
+  "min-distance-stack-config.json": [
+   "note",
+   "note",
+   "note"
+  ],
+  "min-distance-mixed-config.json": [
+   "note",
+   "note",
+   "note",
+   "note"
+  ]
+ },
+ "layouts": {
+  "clock": [
+   "clock"
+  ],
+  "cpu": [
+   "gauge"
+  ],
+  "memory": [
+   "gauge"
+  ],
+  "disk": [
+   "gauge"
+  ],
+  "network": [
+   "network"
+  ],
+  "battery": [
+   "gauge",
+   "big"
+  ],
+  "temperature": [
+   "gauge",
+   "big"
+  ],
+  "uptime": [
+   "big"
+  ],
+  "system": [
+   "system"
+  ],
+  "note": [
+   "text"
+  ],
+  "fact": [
+   "text"
+  ],
+  "weather": [
+   "weather"
+  ],
+  "netperf": [
+   "latency"
+  ],
+  "now_playing": [
+   "big"
+  ],
+  "calendar": [
+   "calendar"
+  ],
+  "processes": [
+   "list"
+  ],
+  "gpu": [
+   "gauge",
+   "big"
+  ],
+  "world_clock": [
+   "list"
+  ],
+  "cores": [
+   "cores"
+  ],
+  "disk_io": [
+   "network"
+  ],
+  "sky": [
+   "sky"
+  ],
+  "devices": [
+   "list"
+  ],
+  "updates": [
+   "list"
+  ],
+  "wind": [
+   "list"
+  ],
+  "template": [
+   "text"
+  ],
+  "command": [
+   "list"
+  ],
+  "stocks": [
+   "list"
+  ],
+  "rss": [
+   "list"
+  ],
+  "server_status": [
+   "list"
+  ],
+  "air_quality": [
+   "big",
+   "list"
+  ],
+  "sports": [
+   "list"
+  ],
+  "iss": [
+   "big",
+   "list"
+  ],
+  "stargazing": [
+   "big",
+   "list"
+  ],
+  "transit": [
+   "big",
+   "list"
+  ],
+  "next_meeting": [
+   "system"
+  ],
+  "github": [
+   "big",
+   "list"
+  ],
+  "home_assistant": [
+   "big",
+   "list"
+  ],
+  "pihole": [
+   "big",
+   "list"
+  ],
+  "syncthing": [
+   "big",
+   "list"
+  ],
+  "email": [
+   "big",
+   "list"
+  ],
+  "packages": [
+   "big",
+   "list"
+  ],
+  "tasks": [
+   "big",
+   "list"
+  ],
+  "backup": [
+   "big",
+   "list"
+  ],
+  "pomodoro": [
+   "timer"
+  ],
+  "clipboard": [
+   "list"
+  ],
+  "photo": [
+   "photo",
+   "big"
+  ],
+  "plugin": [
+   "big",
+   "list"
+  ],
+  "radar": [
+   "photo",
+   "big"
+  ]
+ }
+}

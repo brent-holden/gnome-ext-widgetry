@@ -23,8 +23,14 @@ and the run fails if any of them is outside the work directory, if it has an
 X display, if Settings never finished loading, if the window is narrower than
 1000 px, if `config.json` changed after the helper's own last write, or if
 the prefs host's service file cannot be found.
-It leaves `desktop.png` (a screenshot of all 23 widget types), `shell.log`,
-`timing.txt` (per-callback p95 and maximum) and `result.json` in
+Coverage comes from `tests/shell/coverage-manifest.json`: it lists every
+config and its exact type list, the allowed model layouts for every catalog
+type, and the generated files written by `tests/shell/make-coverage.js`.
+`tests/js/shellconfig.test.js` runs before GNOME Shell starts, so a missing
+type, config, or layout fails immediately; the manifest's coverage union must
+equal `config.js` `WIDGET_TYPES` (48 types today).
+It leaves `desktop.png` (a screenshot of the main config's widgets),
+`shell.log`, `timing.txt` (per-callback p95 and maximum) and `result.json` in
 `dist/phase0a/harness/`. Look at the screenshot after visual changes.
 `WIDGETRY_HARNESS_UNSHARE=1` also cuts network access (`unshare -rn`), which
 does not work on every system.
