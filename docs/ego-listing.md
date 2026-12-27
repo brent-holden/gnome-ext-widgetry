@@ -85,6 +85,13 @@ GNOME's screenshot tool.
   approval in `~/.local/state/widgetry`, which config.json alone cannot
   grant). No shell, a time limit, 1 MiB output cap, and every child is killed
   on `disable()`.
+- **Community plugins.** Installed only from a local manifest the user picks
+  in Settings. The review shows the source, declared hosts/files/commands,
+  and the exact file's SHA-256 is recorded in
+  `~/.local/state/widgetry/plugins.json`; a changed manifest disables the
+  plugin until it is reviewed again. Plugins are declarative (no plugin code
+  is loaded); an API 2 command source additionally needs the exact-argv
+  approval above.
 - **Clipboard.** Clipboard History keeps recent text in memory only while
   that card is on the desktop; it is never written to disk or sent anywhere,
   and entries marked secret by password managers are skipped. No default

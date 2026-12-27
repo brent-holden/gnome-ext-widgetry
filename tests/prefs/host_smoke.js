@@ -1486,6 +1486,136 @@ async function banner(editor) {
     steps.push('banner');
 }
 
+// Settings' community-plugin flow: review before install, exact command
+// approval, a changed manifest requiring re-review, and removal.
+async function pluginInstall(dialog, editor) {
+    const plugins = await import(extensionDir.get_child('lib/plugins.js').get_uri());
+    const approvals = await import(extensionDir.get_child('lib/approvals.js').get_uri());
+    const work = GLib.build_filenamev([env('WIDGETRY_PREFS_WORK'), 'plugin-flow']);
+    GLib.mkdir_with_parents(work, 0o700);
+    const id = 'prefs-command-demo';
+    const argv = ['widgetry-test-command', '--json'];
+    const manifest = {
+        api: 2,
+        id,
+        name: 'Prefs Command Demo',
+        description: 'Reviews a command',
+        version: '1.0.0',
+        author: 'Test',
+        homepage: '',
+        icon: 'application-x-addon-symbolic',
+        refresh: 600,
+        permissions: {hosts: [], files: [], commands: [argv]},
+        settings: [],
+        source: {type: 'command', argv, format: 'json'},
+        view: {layout: 'big', value: '{data.value}'},
+    };
+    const candidate = GLib.build_filenamev([work, 'manifest.json']);
+    GLib.file_set_contents(candidate, JSON.stringify(manifest));
+    const approvalId = approvals.pluginApprovalId(id);
+    const labels = widget => descendants(widget, child => child instanceof Gtk.Label)
+        .map(label => label.get_label()).join('\n');
+    const rowNamed = name => editor.pluginRows.find(row => row.get_title() === name);
+
+    // Review comes first: cancelling leaves no manifest and no grant.
+    let review = await editor.reviewInstallPath(candidate);
+    check(review instanceof Adw.AlertDialog, 'install did not open a review dialog');
+    check(review.get_heading() === 'Install Prefs Command Demo?',
+        `review heading: ${review.get_heading()}`);
+    check(plugins.listInstalledPluginsSync().length === 0,
+        'the plugin was installed before the review was accepted');
+    const reviewText = labels(review);
+    check(reviewText.includes('Runs: ["widgetry-test-command","--json"]'),
+        'the review does not show the exact command');
+    check(reviewText.includes('May contact: nothing') && reviewText.includes('May read: no files'),
+        'the review does not show hosts and files');
+    await respond(review, 'cancel');
+    await sleep(100);
+    check(plugins.listInstalledPluginsSync().length === 0, 'cancelling installed the plugin');
+    check(!GLib.file_test(plugins.manifestPath(id), GLib.FileTest.EXISTS),
+        'cancelling wrote a manifest');
+
+    // Accept the review: the manifest and its grant are written.
+    review = await editor.reviewInstallPath(candidate);
+    await respond(review, 'confirm');
+    check(await until(() => plugins.listInstalledPluginsSync()
+        .some(item => item.id === id && item.reviewed)),
+    'the reviewed plugin was not installed');
+    check(GLib.file_test(plugins.manifestPath(id), GLib.FileTest.EXISTS),
+        'install did not write the manifest');
+    check(await until(() => rowNamed('Prefs Command Demo')), 'no plugin row after install');
+    const installedRow = rowNamed('Prefs Command Demo');
+    check(installedRow.reviewButton === undefined, 'a reviewed plugin still offers review');
+    check(installedRow.approveButton?.get_label() === 'Approve command',
+        'the command plugin has no approve button');
+
+    // Installing never approves the command; the dialog shows the exact argv.
+    check(await until(() => editor.dialog !== review &&
+        editor.dialog?.get_heading?.() === 'Approve command for Prefs Command Demo?'),
+    'install did not offer command approval');
+    const approveDialog = editor.dialog;
+    check(labels(approveDialog).includes('["widgetry-test-command","--json"]'),
+        'the approval dialog does not show the exact argv');
+    check(!approvals.isApproved(approvalId, argv), 'the command was approved before confirmation');
+    await respond(approveDialog, 'approve');
+    check(await until(() => approvals.isApproved(approvalId, argv)),
+        'the command approval was not saved');
+
+    // Change the installed manifest: the plugin is disabled until re-reviewed,
+    // and the new command is a new capability that needs its own approval.
+    const changedArgv = ['widgetry-test-command', '--json', '--changed'];
+    const changed = {
+        ...manifest,
+        version: '1.1.0',
+        permissions: {hosts: [], files: [], commands: [argv, changedArgv]},
+        source: {type: 'command', argv: changedArgv, format: 'json'},
+    };
+    GLib.file_set_contents(plugins.manifestPath(id), JSON.stringify(changed));
+    editor._refreshPlugins();
+    const changedRow = rowNamed('Prefs Command Demo');
+    check(changedRow?.reviewButton?.get_label() === 'Review changes',
+        'the changed manifest is not flagged for review');
+    check(changedRow?.approveButton === undefined,
+        'a changed plugin still offers command approval');
+    check(!approvals.isApproved(approvalId, changedArgv),
+        'the changed command was approved before review');
+
+    changedRow.reviewButton.emit('clicked');
+    check(await until(() => editor.dialog?.get_heading?.() ===
+        'Review changes to Prefs Command Demo?'), 'no re-review dialog');
+    const reReview = editor.dialog;
+    await respond(reReview, 'confirm');
+    check(await until(() => plugins.listInstalledPluginsSync()
+        .some(item => item.id === id && item.reviewed)), 're-review did not grant the manifest');
+    check(await until(() => editor.dialog !== reReview &&
+        editor.dialog?.get_heading?.() === 'Approve command for Prefs Command Demo?'),
+    're-review did not offer command approval');
+    check(!approvals.isApproved(approvalId, changedArgv),
+        're-review approved the new command by itself');
+    await respond(editor.dialog, 'approve');
+    check(await until(() => approvals.isApproved(approvalId, changedArgv)),
+        'the new command approval was not saved');
+
+    // Remove: files, grant and command approval all go.
+    const finalRow = rowNamed('Prefs Command Demo');
+    check(finalRow?.removeButton, 'the plugin row has no remove button');
+    finalRow.removeButton.emit('clicked');
+    check(await until(() => editor.dialog?.get_heading?.() === 'Remove Prefs Command Demo?'),
+        'no remove confirmation');
+    await respond(editor.dialog, 'remove');
+    check(await until(() => plugins.listInstalledPluginsSync().length === 0),
+        'the plugin was not removed');
+    check(!GLib.file_test(plugins.manifestPath(id), GLib.FileTest.EXISTS),
+        'remove left the manifest behind');
+    const grants = JSON.parse(new TextDecoder().decode(
+        GLib.file_get_contents(plugins.grantsPath())[1]));
+    check(!Object.hasOwn(grants.plugins, id), 'remove left the review grant behind');
+    check(!approvals.isApproved(approvalId, argv) &&
+        !approvals.isApproved(approvalId, changedArgv),
+    'remove left a command approval behind');
+    steps.push('plugins');
+}
+
 const ROOT = GLib.path_get_dirname(GLib.path_get_dirname(GLib.path_get_dirname(
     GLib.filename_from_uri(import.meta.url)[0])));
 const portland = GLib.file_get_contents(`${ROOT}/tests/fixtures/geocoding/portland.json`)[1];
@@ -1612,6 +1742,7 @@ async function main() {
             await citySearch(dialog, editor);
             await presetsAndExternal(dialog, editor);
             await banner(editor);
+            await pluginInstall(dialog, editor);
             await teardown(dialog, editor);
         } else {
             check(editor.rows.size === 3, `the second window shows ${editor.rows.size} widgets`);

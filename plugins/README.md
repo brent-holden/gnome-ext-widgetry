@@ -4,8 +4,10 @@ A plugin is one `manifest.json`. It declares where its data comes from and
 how the card shows it. API 1 plugins cannot run code. API 2 plugins may also
 declare a static command, which runs only after you approve its exact
 argument list. Commands run on this computer with your user permissions: they
-can read your files and secrets and use the network. See
-[Installing manually](#installing-manually).
+can read your files and secrets and use the network.
+
+Install and review plugins from Settings; [manual installation](#installing-manually)
+is still available.
 
 ## Examples
 
@@ -14,6 +16,29 @@ can read your files and secrets and use the network. See
 | [hacker-news](hacker-news/manifest.json) | Front-page stories (list) | `hn.algolia.com` |
 | [crypto-price](crypto-price/manifest.json) | A coin's spot price (big value) | `api.coinbase.com` |
 | [status-file](status-file/manifest.json) | Lines your scripts write (list) | `~/.cache/widgetry-status.txt` |
+
+## Installing from Settings (recommended)
+
+1. Open Settings → **Community plugins** → **Install Plugin…** and choose the
+   plugin's `manifest.json`.
+2. Review the summary: the source address, declared hosts, files and commands,
+   and the refresh interval. Nothing is installed until you choose
+   **Install and Review** (or **Replace and Review** for an existing id).
+3. Add a **Community Widget** and choose the plugin; its settings appear under
+   Options.
+
+Settings records your review of that exact file as a SHA-256 in
+`~/.local/state/widgetry/plugins.json`, the same file the manual path uses.
+The card stays disabled until the recorded hash matches the file.
+
+- **Changed manifest:** editing or replacing the manifest disables the plugin.
+  Choose **Review changes** in Settings to see the new access and enable it
+  again.
+- **API 2 commands:** after the manifest is reviewed, choose **Approve
+  command**. The approval is bound to the exact argument list; changing the
+  command requires a new approval. **Re-approve** replaces the old approval.
+- **Remove:** deletes the plugin's files, review grant and command approval.
+  Widgets that used it show "Plugin not installed".
 
 ## Installing manually
 
@@ -32,8 +57,8 @@ can read your files and secrets and use the network. See
    manifest before recording it.
 3. In Settings, add a **Community Widget** and choose the plugin.
 
-API 2 command plugins cannot be approved without the retired CLI until
-Settings gains plugin approval; their commands do not run until then.
+An API 2 command plugin installed manually still needs its command approved
+in Settings before it can run.
 
 ## Manifest (API 1 and API 2)
 
@@ -104,11 +129,11 @@ source:
 - **Commands are not sandboxed.** An approved command runs on this computer
   with your user permissions and can read your files and secrets and use the
   network. Review the exact argv before approving it.
-- Review and approval are separate. Approval records the exact argv: the
-  command does not run until it is approved, and changing the argv requires a
-  new approval. The retired CLI used to record approvals; until Settings gains
-  plugin approval, API 2 command plugins cannot be approved and their commands
-  do not run.
+- Review and approval are separate. Installing/reviewing the manifest does
+  not approve its command. Approval records the exact argv in
+  `~/.local/state/widgetry/approvals.json`: the command does not run until it
+  is approved, and changing the argv requires a new approval. Settings shows
+  **Approve command** or **Re-approve** for the current argv.
 
 ### Views
 
