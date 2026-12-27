@@ -10,7 +10,7 @@ and human review (see "What remains blocked").
   exactly `scripts/extension-files.txt` (asserted by `tests/zip_check.sh`):
   no `cli/`, tests, schemas, caches or dotfiles.
 - `metadata.json`: UUID `widgetry@brent-holden.github.io`, `shell-version`
-  46-51, `version` 20, `version-name` "1.2.0", project URL. No
+  46-51, `version` 21, `version-name` "1.3.0", project URL. No
   `session-modes` (disabled on the lock screen) and no `settings-schema`.
   EGO assigns its own `version` integer on upload; `version-name` is what
   users see.
@@ -68,10 +68,18 @@ GNOME's screenshot tool.
 ## Privacy disclosures (for the listing and reviewer notes)
 
 - **Weather, air quality, stargazing, radar.** The city name is sent once to
-  Open-Meteo's geocoding API; after that only the city's coordinates (4
-  decimals) and units go to Open-Meteo (at most every 15 minutes per city).
-  Radar fetches RainViewer/NASA GIBS tiles around those coordinates. No IP
-  geolocation, no identifiers beyond a `Widgetry/<version>` user agent.
+  Open-Meteo's geocoding API. Weather then sends the city's coordinates (4
+  decimals) and units to the provider chosen in Settings: Open-Meteo (the
+  default, at most every 15 minutes per city) or MET Norway (never before the
+  response's `Expires` time, with `If-Modified-Since` for unchanged data).
+  Air quality, stargazing cloud cover, and Wind stay on Open-Meteo. Radar
+  fetches RainViewer/NASA GIBS tiles around those coordinates. No IP
+  geolocation. The only identifier is the `Widgetry/<version>
+  (+https://github.com/brent-holden/widgetry)` user agent (a project URL, not
+  a personal email). Forecasts are cached in the private
+  `~/.cache/widgetry/weather` directory; the filename contains the rounded
+  coordinates and units (with a provider suffix for MET Norway), the one
+  intentional coordinate-bearing cache-name exception.
 - **Network Performance (ping).** One `ping -c 1 -n -W 2 -- <host>` per
   refresh to the default router (stays on the LAN), Cloudflare `1.1.1.1` if
   the user picks Internet, or a validated user host. No shell; the host can
@@ -150,7 +158,7 @@ that read like LLM prompts. The author must be able to explain every line.
 Fixed (low-risk):
 
 - `metadata.json` description no longer points at "the Widgetry app";
-  `version` 20, `version-name` "1.2.0".
+  `version` 21, `version-name` "1.3.0".
 - Removed the CLI, the Python editor, packaging, and layout/Conky import; the
   extension is self-contained.
 - Comments in `extension.js`, `lib/approvals.js`, `lib/online.js` no longer

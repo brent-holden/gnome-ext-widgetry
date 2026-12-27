@@ -1,3 +1,51 @@
 {
- "_comment": "Accepted JS/Python view-model differences for the retired Python reference: {\"case-id\": {\"keys\": [...], \"reason\": \"...\"}}. Target: empty."
+  "_comment": "Accepted JS/Python view-model differences for the retired Python reference: {\"case-id\": {\"keys\": [...], \"reason\": \"...\"}}. Target: empty.",
+  "weather-days-old": {
+    "keys": [
+      "link"
+    ],
+    "reason": "Phase 3 made the click target provider-specific: Open-Meteo now opens Windy; the frozen Python oracle hard-coded yr.no. No other model fields changed."
+  },
+  "weather-fresh": {
+    "keys": [
+      "link"
+    ],
+    "reason": "Phase 3 made the click target provider-specific: Open-Meteo now opens Windy; the frozen Python oracle hard-coded yr.no. No other model fields changed."
+  },
+  "weather-no-daily": {
+    "keys": [
+      "link"
+    ],
+    "reason": "Phase 3 made the click target provider-specific: Open-Meteo now opens Windy; the frozen Python oracle hard-coded yr.no. No other model fields changed."
+  },
+  "weather-no-forecast-option": {
+    "keys": [
+      "link"
+    ],
+    "reason": "Phase 3 made the click target provider-specific: Open-Meteo now opens Windy; the frozen Python oracle hard-coded yr.no. No other model fields changed."
+  },
+  "weather-old": {
+    "keys": [
+      "link"
+    ],
+    "reason": "Phase 3 made the click target provider-specific: Open-Meteo now opens Windy; the frozen Python oracle hard-coded yr.no. No other model fields changed."
+  },
+  "weather-stale-flag": {
+    "keys": [
+      "link"
+    ],
+    "reason": "Phase 3 made the click target provider-specific: Open-Meteo now opens Windy; the frozen Python oracle hard-coded yr.no. No other model fields changed."
+  },
+  "weather-unknown-code": {
+    "keys": [
+      "link"
+    ],
+    "reason": "Phase 3 made the click target provider-specific: Open-Meteo now opens Windy; the frozen Python oracle hard-coded yr.no. No other model fields changed."
+  },
+  "weather-waiting": {
+    "keys": [
+      "link"
+    ],
+    "reason": "Phase 3 made the click target provider-specific: Open-Meteo now opens Windy; the frozen Python oracle hard-coded yr.no. No other model fields changed."
+  }
 }

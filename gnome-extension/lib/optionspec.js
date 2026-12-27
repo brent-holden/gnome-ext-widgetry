@@ -111,18 +111,24 @@ export const OPTION_SPEC = {
             choices: [['mixed', 'Fedora and Linux'], ['fedora', 'Fedora'], ['linux', 'Linux']]},
     ]},
     weather: {
-        description: 'Weather comes from Open-Meteo. Only the coordinates of the city you choose are sent; ' +
+        description: 'Forecasts come from the provider you choose. City search, air quality, and ' +
+            'stargazing stay on Open-Meteo. Only the coordinates of the city you choose are sent; ' +
             'no account or key is needed.',
         rows: [
             place,
+            {key: 'weather_provider', kind: 'choice', label: 'Forecast provider',
+                choices: [['open-meteo', 'Open-Meteo'], ['met-norway', 'MET Norway (yr.no)']]},
             {key: 'units', kind: 'choice', label: 'Units',
                 choices: [['auto', 'Automatic'], ['celsius', 'Celsius'], ['fahrenheit', 'Fahrenheit']]},
+            {key: 'units_fallback', kind: 'choice', label: 'Fallback for Automatic units',
+                choices: [['celsius', 'Celsius'], ['fahrenheit', 'Fahrenheit']]},
             {key: 'show_forecast', kind: 'switch', label: 'Three-day forecast'},
         ],
     },
     wind: {
-        description: 'Wind comes from Open-Meteo. Only the coordinates of the city you choose are sent; ' +
-            'no account or key is needed. Click the card to open a live wind map.',
+        description: 'Wind comes from Open-Meteo even when the Weather card uses another provider. ' +
+            'Only the coordinates of the city you choose are sent; no account or key is needed. ' +
+            'Click the card to open a live wind map.',
         rows: [
             place,
             {key: 'units', kind: 'choice', label: 'Units',
@@ -202,8 +208,9 @@ export const OPTION_SPEC = {
         rows: [{key: 'urls', kind: 'list', label: 'Addresses, one per line'}],
     },
     air_quality: {
-        description: 'Air quality comes from Open-Meteo. Pollen is reported in Europe only. ' +
-            'Only the coordinates of the city you choose are sent.',
+        description: 'Air quality comes from Open-Meteo even when the Weather card uses another ' +
+            'provider. Pollen is reported in Europe only. Only the coordinates of the city you ' +
+            'choose are sent.',
         rows: [
             place,
             {key: 'index', kind: 'choice', label: 'Index', choices: [['us', 'US AQI'], ['european', 'European AQI']]},
@@ -227,7 +234,8 @@ export const OPTION_SPEC = {
         rows: [place],
     },
     stargazing: {
-        description: 'Cloud cover comes from Open-Meteo; darkness and moonlight are calculated on this computer.',
+        description: 'Cloud cover comes from Open-Meteo even when the Weather card uses another ' +
+            'provider; darkness and moonlight are calculated on this computer.',
         rows: [place],
     },
     transit: {

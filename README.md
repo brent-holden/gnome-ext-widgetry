@@ -98,7 +98,8 @@ Forty-eight widgets, plus community plugins:
 - Calendar: a month view with event markers, plus your upcoming events
 - Sun & Moon: sunrise, sunset, daylight, and the moon phase, calculated offline
 - Weather: current conditions, today's high and low, and a three-day forecast;
-  click it to open the full forecast for your city on [yr.no](https://www.yr.no)
+  choose Open-Meteo or MET Norway, and click the card for that provider's
+  forecast (Windy or [yr.no](https://www.yr.no))
 - Wind: current speed and gusts, a compass showing where the wind blows,
   the strongest wind and gusts in the next 24 hours, and an hourly forecast;
   click it for a live wind map on [Windy](https://www.windy.com)
@@ -317,6 +318,7 @@ the online and account widgets below is read on this computer.
 | GPU | `/sys` for Intel and AMD, `nvidia-smi` for NVIDIA | No |
 | Top Processes, CPU Cores, Disk Activity | `/proc` | No |
 | Sun & Moon | Calculated from the chosen city's coordinates | Only the one-time city search |
+| Weather | [Open-Meteo](https://open-meteo.com) (default) or [MET Norway](https://www.met.no/), your choice | The chosen city's coordinates and units, to the selected provider only |
 | Next Meeting | The same event list as Calendar | No |
 | Stocks | [Yahoo Finance](https://finance.yahoo.com)'s chart API | The ticker symbols you entered |
 | News Feeds | Each feed address you entered | A request to each feed's site |
@@ -350,29 +352,53 @@ you log out. Released versions up to 0.3.1 used
 `~/.cache/widgetry/calendar.json`; the extension now deletes that old copy.
 
 Online widgets send only what the table lists, with the same generic
-`Widgetry/<version>` user agent as weather. Each reply is capped at 2 MiB and
-parsed as data; nothing in it is run. Requests are shared between cards with
-the same settings and made at most once a minute (less often for forecasts).
+`Widgetry/<version> (+https://github.com/brent-holden/widgetry)` user agent as
+weather. Each reply is capped at 2 MiB and parsed as data; nothing in it is
+run. Requests are shared between cards with the same settings and made at most
+once a minute (less often for forecasts).
 
 ## Weather and privacy
 
-Weather comes from [Open-Meteo](https://open-meteo.com), which is free for
-non-commercial use and needs no account or API key.
+Weather comes from the provider you choose in Settings:
+
+- [Open-Meteo](https://open-meteo.com) (the default), free for non-commercial
+  use and needing no account or API key. Its card opens a
+  [Windy](https://www.windy.com) forecast map for the city.
+- [MET Norway](https://www.met.no/)'s Locationforecast API, which is free and
+  needs no key. Its card opens the [yr.no](https://www.yr.no) forecast for the
+  city. MET Norway asks clients to identify themselves, so requests carry the
+  `Widgetry/<version> (+https://github.com/brent-holden/widgetry)` user agent
+  above; no personal email address is sent. MET Norway data is licensed
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+City search, air quality, stargazing cloud cover, and Wind always use
+Open-Meteo, even when the Weather card uses MET Norway.
 
 - You choose the city by name in Widgetry. The name is sent once to
   Open-Meteo's geocoding service to find its coordinates.
-- After that, only those coordinates and your unit choice are sent, at most
-  once every 15 minutes per city. Widgetry never looks up your location from
-  your IP address, and sends no identifiers beyond a generic
-  `Widgetry/<version>` user agent.
+- After that, only those coordinates and your unit choice are sent to the
+  selected weather provider. Open-Meteo is asked at most once every 15
+  minutes per city; MET Norway is never asked before the `Expires` time in its
+  last response and uses `If-Modified-Since` so an unchanged forecast is not
+  downloaded again. Widgetry never looks up your location from your IP
+  address, and sends no identifiers beyond the user agent above.
 - Results are cached in `~/.cache/widgetry/weather` (a private directory),
-  shared by Settings and the desktop. If you're offline, the card keeps showing the last reading and
-  says how old it is.
+  shared by Settings and the desktop. The cache filename contains the rounded
+  coordinates and units (for example `52.520_13.405_celsius.json`, with a
+  provider suffix for MET Norway). This coordinate-bearing filename is the
+  intentional compatibility exception to the hashed/fingerprinted cache names
+  used by other online widgets, and it is why the directory is private. If
+  you're offline, the card keeps showing the last reading and says how old it
+  is.
 - **Automatic** units follow your locale (Fahrenheit for US-style regions,
-  Celsius elsewhere).
-- Clicking the Weather card on the desktop opens yr.no's forecast for the
-  city's coordinates in your browser, and clicking the Wind card opens Windy's
-  wind map there. Nothing is sent to either site until you click.
+  Celsius elsewhere). C/POSIX or unknown locales use the explicit **Fallback
+  for Automatic units** setting. That fallback itself defaults from your
+  locale where it identifies a region (Fahrenheit for US-style regions,
+  Celsius elsewhere), and you can change it.
+- Clicking the Weather card opens the selected provider's forecast for the
+  city's coordinates in your browser: Windy for Open-Meteo or yr.no for MET
+  Norway. Clicking the Wind card opens Windy's wind map. Nothing is sent to
+  either site until you click.
 
 ## Configuration
 
@@ -507,9 +533,11 @@ Examples and how to write one are in [plugins/](plugins/README.md).
   graphics card shows "Asleep" instead of being woken up to read it.
 - Top Processes sums memory across an app's processes, so shared memory is
   counted more than once, as in most process lists.
-- Weather and Wind need a network connection and depend on Open-Meteo being
-  available. The city search returns the service's best matches; pick the
-  right one from the list when names are ambiguous.
+- Weather and Wind need a network connection. Weather depends on the selected
+  provider (Open-Meteo or MET Norway); Wind, air quality, and stargazing cloud
+  cover depend on Open-Meteo being available. The city search returns the
+  service's best matches; pick the right one from the list when names are
+  ambiguous.
 - The Settings preview follows the real work area published by the extension,
   including hidden or moved panels. Without the extension it falls back to a
   standard top bar.

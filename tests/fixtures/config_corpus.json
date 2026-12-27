@@ -553,7 +553,8 @@
        "latitude": null,
        "longitude": null,
        "units": "auto",
-       "show_forecast": true
+       "show_forecast": true,
+       "weather_provider": "open-meteo"
       }
      },
      {
@@ -968,7 +969,8 @@
        "latitude": 59.9,
        "longitude": 10.7,
        "units": "celsius",
-       "show_forecast": true
+       "show_forecast": true,
+       "weather_provider": "open-meteo"
       }
      }
     ]
@@ -5720,7 +5722,8 @@
        "latitude": 10,
        "longitude": null,
        "units": "auto",
-       "show_forecast": true
+       "show_forecast": true,
+       "weather_provider": "open-meteo"
       }
      }
     ]
@@ -5818,7 +5821,8 @@
        "latitude": null,
        "longitude": null,
        "units": "kelvin",
-       "show_forecast": true
+       "show_forecast": true,
+       "weather_provider": "open-meteo"
       }
      }
     ]

@@ -1,10 +1,13 @@
-// Weather from Open-Meteo for the Widgetry extension.
+// Weather for the Widgetry extension.
 //
+// The forecast provider is selected per widget (Open-Meteo by default, or
+// MET Norway); geocoding, air quality, and stargazing stay on Open-Meteo.
 // Only the coordinates of the city the user picked are sent. Results are
 // cached in $XDG_CACHE_HOME/widgetry/weather (a private directory), shared
-// with Settings, so the service is asked at most once per location every
-// 15 minutes. The cache is read and written asynchronously; a directory
-// monitor picks up forecasts Settings fetched.
+// with Settings. Open-Meteo is asked at most once per location every
+// 15 minutes; MET Norway is never asked before its Expires time and uses
+// If-Modified-Since. The cache is read and written asynchronously; a
+// directory monitor picks up forecasts Settings fetched.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -17,18 +20,46 @@ import {
     GEOCODING_URL,
     openMeteo,
     providerCacheKey,
+    providerFor,
 } from './weatherproviders.js';
+import {defaultUnitsFallback, resolveUnits} from './units.js';
 
 // Bumped with each release (scripts and tests check it against metadata).
-export const USER_AGENT = `Widgetry/${VERSION} (GNOME Shell extension)`;
+// MET Norway requires an identifying User-Agent with a contact URL; the
+// project page is used instead of a personal email address.
+export const USER_AGENT = `Widgetry/${VERSION} (+https://github.com/brent-holden/widgetry)`;
 
 // Open-Meteo names stay here as compatibility wrappers; the implementation
 // lives in weatherproviders.js so other backends can be plugged in.
-export {FORECAST_URL, GEOCODING_URL, openMeteo};
+export {
+    FORECAST_URL, GEOCODING_URL, MET_FORECAST_URL, WEATHER_PROVIDERS,
+    metNorway, openMeteo, providerFor,
+} from './weatherproviders.js';
+export {
+    defaultUnitsFallback, FAHRENHEIT_REGIONS, localeCountry, resolveUnits,
+} from './units.js';
 export const FRESH_SECONDS = 15 * 60;
 export const RETRY_SECONDS = 5 * 60;
 const MAX_RESPONSE_BYTES = 512 * 1024;
-const FAHRENHEIT_REGIONS = ['US', 'LR', 'MM', 'BS', 'BZ', 'KY', 'PW', 'FM', 'MH'];
+// Cache metadata stored inside the private weather cache file. It is not
+// part of the view model; it lets MET Norway honor Expires/Last-Modified
+// across restarts.
+const CACHE_META = '__cache';
+
+function responseHeader(message, name) {
+    try {
+        return message.get_response_headers()?.get_one(name) ?? null;
+    } catch (_error) {
+        return null; // test doubles may not implement response headers
+    }
+}
+
+function httpDateSeconds(value) {
+    if (typeof value !== 'string' || !value)
+        return null;
+    const milliseconds = Date.parse(value);
+    return Number.isFinite(milliseconds) ? milliseconds / 1000 : null;
+}
 
 const CONDITIONS = {
     0: ['Clear', 'clear'],
@@ -63,20 +94,6 @@ const CONDITIONS = {
 
 export function condition(code) {
     return CONDITIONS[Number.parseInt(code, 10)] || ['Unknown', 'cloudy'];
-}
-
-export function resolveUnits(units) {
-    if (units === 'celsius' || units === 'fahrenheit')
-        return units;
-    for (const variable of ['LC_ALL', 'LC_MEASUREMENT', 'LANG']) {
-        const value = GLib.getenv(variable);
-        if (value) {
-            const region = value.split('.')[0].split('@')[0];
-            const country = region.includes('_') ? region.split('_').pop().toUpperCase() : '';
-            return FAHRENHEIT_REGIONS.includes(country) ? 'fahrenheit' : 'celsius';
-        }
-    }
-    return 'celsius';
 }
 
 export function ageText(fetchedAt, now) {
@@ -244,6 +261,56 @@ export class WeatherService {
         return GLib.get_real_time() / 1e6;
     }
 
+    // The widget's forecast provider. A missing option uses the service
+    // default (Open-Meteo in production); an unknown id falls back to
+    // Open-Meteo rather than failing the card. The constructor provider is
+    // kept as an injectable default for tests.
+    _providerFor(widget) {
+        const id = widget?.options?.weather_provider;
+        if (typeof id === 'string' && id) {
+            // The constructor provider is the service default, so it also
+            // stands in for the default Open-Meteo selection (normalized
+            // widgets always carry weather_provider: 'open-meteo').
+            if (id === openMeteo.id || this._provider?.id === id)
+                return this._provider ?? openMeteo;
+            return providerFor(id);
+        }
+        return this._provider ?? openMeteo;
+    }
+
+    _unitsFor(widget) {
+        const options = widget?.options ?? {};
+        return resolveUnits(options.units, options.units_fallback ?? defaultUnitsFallback());
+    }
+
+    _expiresAt(data, provider) {
+        if (!provider?.cachePolicy?.expires)
+            return null;
+        const expires = data?.[CACHE_META]?.expires_at;
+        return typeof expires === 'number' && Number.isFinite(expires) ? expires : null;
+    }
+
+    // Earliest time another request is allowed. MET Norway's Expires can be
+    // later than the normal refresh interval; never poll before it.
+    _notBefore(data, provider, interval) {
+        const base = (Number(data?.fetched_at) || 0) + interval;
+        const expires = this._expiresAt(data, provider);
+        return expires === null ? base : Math.max(base, expires);
+    }
+
+    _responseCacheMetadata(provider, message, previous = null) {
+        if (!provider?.cachePolicy?.expires)
+            return null;
+        const expires = httpDateSeconds(responseHeader(message, 'Expires'));
+        const lastModified = responseHeader(message, 'Last-Modified');
+        if (expires === null && !lastModified && !previous)
+            return null;
+        return {
+            expires_at: expires ?? previous?.expires_at ?? null,
+            last_modified: lastModified ?? previous?.last_modified ?? null,
+        };
+    }
+
     _path(key) {
         return GLib.build_filenamev([this._directory, `${key}.json`]);
     }
@@ -318,8 +385,9 @@ export class WeatherService {
         const {latitude, longitude} = widget.options;
         if (typeof latitude !== 'number' || typeof longitude !== 'number')
             return null;
-        const units = resolveUnits(widget.options.units);
-        const key = cacheKey(latitude, longitude, units, this._provider);
+        const units = this._unitsFor(widget);
+        const provider = this._providerFor(widget);
+        const key = cacheKey(latitude, longitude, units, provider);
         if (!this._loaded.has(key)) {
             this._load(key);
             return null;
@@ -327,17 +395,17 @@ export class WeatherService {
         const data = this._data.get(key);
         const interval = Math.max(FRESH_SECONDS, widget.refresh);
         const now = this._now();
-        if ((!data || now - data.fetched_at >= interval) &&
+        if ((!data || now >= this._notBefore(data, provider, interval)) &&
                 !this._inflight.has(key) && now >= (this._retryAt.get(key) || 0))
-            this._fetch(key, latitude, longitude, units);
+            this._fetch(key, latitude, longitude, units, provider);
         return data || null;
     }
 
-    _fetch(key, latitude, longitude, units) {
+    _fetch(key, latitude, longitude, units, provider = this._provider) {
         // Background refresh: _request records failures itself. Keep the
         // historical synchronous throw for a provider that cannot build a URL
         // (tests and misconfiguration), but never leave an unhandled rejection.
-        const request = this._request(key, latitude, longitude, units);
+        const request = this._request(key, latitude, longitude, units, provider);
         request.catch(() => {});
     }
 
@@ -354,14 +422,25 @@ export class WeatherService {
     // Promise-returning request used by both the background refresh and
     // current(). Resolves with the parsed forecast after the cache has been
     // written; rejects with a user-safe message.
-    _request(key, latitude, longitude, units) {
+    _request(key, latitude, longitude, units, provider = this._provider) {
         if (GLib.getenv('WIDGETRY_WEATHER_OFFLINE'))
             return Promise.reject(new Error('weather lookups are disabled (offline mode)'));
+        provider ??= this._provider ?? openMeteo;
         this._session ??= new Soup.Session({
             user_agent: USER_AGENT,
             timeout: 15,
         });
-        const message = Soup.Message.new('GET', this._provider.forecastUrl(latitude, longitude, units));
+        const message = Soup.Message.new('GET', provider.forecastUrl(latitude, longitude, units));
+        if (provider.cachePolicy?.ifModifiedSince) {
+            const lastModified = this._data.get(key)?.[CACHE_META]?.last_modified;
+            if (lastModified) {
+                try {
+                    message.get_request_headers().replace('If-Modified-Since', lastModified);
+                } catch (_error) {
+                    // Test doubles may not implement request headers.
+                }
+            }
+        }
         this._inflight.add(key);
         return new Promise((resolve, reject) => {
             this._session.send_and_read_async(
@@ -380,10 +459,30 @@ export class WeatherService {
                         reject(failure);
                         return;
                     }
+                    const status = message.get_status();
+                    // A conditional MET request can answer 304: the cached
+                    // reading is still current, only its expiry moves.
+                    if (status === 304 && provider.cachePolicy?.expires) {
+                        const cached = this._data.get(key);
+                        if (!cached) {
+                            const failure = new Error('unexpected response from the weather service');
+                            this._failed(key, failure);
+                            reject(failure);
+                            return;
+                        }
+                        cached[CACHE_META] = this._responseCacheMetadata(
+                            provider, message, cached[CACHE_META]);
+                        cached.fetched_at = this._now();
+                        delete cached.stale;
+                        this._data.set(key, cached);
+                        this._onUpdate?.();
+                        this._writeCache(key, cached).then(() => resolve(cached));
+                        return;
+                    }
                     let data;
                     try {
-                        if (message.get_status() !== Soup.Status.OK)
-                            throw new Error(`the weather service answered HTTP ${message.get_status()}`);
+                        if (status !== Soup.Status.OK)
+                            throw new Error(`the weather service answered HTTP ${status}`);
                         if (bytes.get_size() > MAX_RESPONSE_BYTES)
                             throw new Error('the weather service response was too large');
                         let payload;
@@ -392,7 +491,10 @@ export class WeatherService {
                         } catch (_error) {
                             throw new Error('unexpected response from the weather service');
                         }
-                        data = this._provider.parseForecast(payload, units, this._now());
+                        data = provider.parseForecast(payload, units, this._now());
+                        const metadata = this._responseCacheMetadata(provider, message);
+                        if (metadata)
+                            data[CACHE_META] = metadata;
                     } catch (error) {
                         if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) {
                             reject(error);
@@ -418,15 +520,19 @@ export class WeatherService {
         const {latitude, longitude} = widget.options;
         if (typeof latitude !== 'number' || typeof longitude !== 'number')
             return null;
-        const units = resolveUnits(widget.options.units);
-        const key = cacheKey(latitude, longitude, units, this._provider);
+        const units = this._unitsFor(widget);
+        const provider = this._providerFor(widget);
+        const key = cacheKey(latitude, longitude, units, provider);
         if (!this._loaded.has(key))
             await this._load(key);
         const cached = this._data.get(key) ?? null;
-        if (cached && this._now() - cached.fetched_at < FRESH_SECONDS)
+        const now = this._now();
+        const expires = this._expiresAt(cached, provider);
+        if (cached && (now - cached.fetched_at < FRESH_SECONDS ||
+                (expires !== null && now < expires)))
             return cached;
         try {
-            return await this._request(key, latitude, longitude, units);
+            return await this._request(key, latitude, longitude, units, provider);
         } catch (error) {
             const stale = this._data.get(key);
             if (stale) {

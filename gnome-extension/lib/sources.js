@@ -899,7 +899,9 @@ const BASEMAPS = {
 export const RADAR_CREDIT = 'RainViewer · NASA GIBS';
 const RADAR_PATH = /^\/v2\/radar\/[A-Za-z0-9_-]{1,64}$/;
 
-// The full forecast for a place on yr.no (Norwegian Meteorological Institute).
+// The full forecast for a place on yr.no (Norwegian Meteorological
+// Institute). This is the MET Norway provider's click target; Open-Meteo
+// uses Windy instead.
 export function forecastUrl(latitude, longitude) {
     return `https://www.yr.no/en/forecast/daily-table/${formatFixed(latitude, 3)},${formatFixed(longitude, 3)}`;
 }
