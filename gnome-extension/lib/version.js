@@ -1,3 +1,3 @@
 // The extension's version (About window, weather User-Agent). The
 // metadata.json version-name must match; tests/js/metadata.test.js checks it.
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
