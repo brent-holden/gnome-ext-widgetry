@@ -99,11 +99,12 @@ while (( attempt < 2 )); do
             "(known 1.80 shutdown bug); treating the completed test as passed" >&2
         exit 0
     fi
-    # 1.80 also has intermittent GC/teardown crashes (139) and can abort
-    # before the final marker (134). Retry those once on a clean config; real
-    # assertion failures (exit 1) are never retried.
-    if [[ "$gjs_version" == "gjs 1.80."* ]] &&
-            { [[ "$status" -eq 134 ]] || [[ "$status" -eq 139 ]]; } &&
+    # Any GJS version can hit intermittent GC/GTK teardown crashes (139) or
+    # abort before the final marker (134); gjs 1.90.2 reproduced the same
+    # object_ref teardown segfault as 1.80. Retry those once on a clean
+    # config. Real assertion failures (exit 1) are never retried, and a
+    # deterministic crash still fails on the second attempt.
+    if { [[ "$status" -eq 134 ]] || [[ "$status" -eq 139 ]]; } &&
             (( attempt < 2 )); then
         continue
     fi
