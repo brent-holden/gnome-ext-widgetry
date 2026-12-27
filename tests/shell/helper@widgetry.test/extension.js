@@ -15,26 +15,29 @@ const ACTIVE = 1; // ExtensionState.ACTIVE (ENABLED before GNOME 45)
 const EXPECTED_MONITORS = Math.max(1,
     Number.parseInt(GLib.getenv('HELPER_MONITORS') ?? '1', 10) || 1);
 const TIMING_WINDOW_MS = 10000;
-// Expected layouts per widget type. Some depend on the host's hardware
-// (battery, thermal zones, GPU) or on how far loading has got.
-const LAYOUTS = {
-    clock: ['clock'], cpu: ['gauge'], memory: ['gauge'], disk: ['gauge'],
-    network: ['network'], battery: ['gauge', 'big'], temperature: ['gauge', 'big'],
-    uptime: ['big'], system: ['system'], note: ['text'], fact: ['text'],
-    weather: ['weather'], netperf: ['latency'], now_playing: ['big'], calendar: ['calendar'],
-    processes: ['list'], gpu: ['gauge', 'big'], world_clock: ['list'], cores: ['cores'],
-    disk_io: ['network'], sky: ['sky'], devices: ['list'], updates: ['list'],
-    wind: ['list'], template: ['text'], command: ['list'],
-    stocks: ['list'], rss: ['list'], server_status: ['list'], air_quality: ['big', 'list'],
-    sports: ['list'], iss: ['big', 'list'], stargazing: ['big', 'list'], transit: ['big', 'list'],
-    next_meeting: ['system'], github: ['big', 'list'], home_assistant: ['big', 'list'],
-    pihole: ['big', 'list'], syncthing: ['big', 'list'], email: ['big', 'list'],
-    packages: ['big', 'list'], tasks: ['big', 'list'], backup: ['big', 'list'],
-    pomodoro: ['timer'], clipboard: ['list'], photo: ['photo', 'big'], plugin: ['big', 'list'],
-    radar: ['photo', 'big'],
-};
 
 const out = GLib.getenv('HELPER_OUT');
+// The coverage manifest is the source of truth for which configs to load and
+// which model layouts each type may produce. run.sh exports its path after
+// copying the manifest and generated configs into the work directory.
+const manifestPath = GLib.getenv('HELPER_MANIFEST');
+const manifestDir = manifestPath ? GLib.path_get_dirname(manifestPath) : null;
+let manifest = null;
+let manifestError = null;
+if (!manifestPath) {
+    manifestError = 'HELPER_MANIFEST is unset';
+} else {
+    try {
+        const [, bytes] = GLib.file_get_contents(manifestPath);
+        manifest = JSON.parse(new TextDecoder().decode(bytes));
+    } catch (error) {
+        manifestError = `${error}`;
+    }
+}
+// Expected layouts per widget type. Some depend on the host's hardware
+// (battery, thermal zones, GPU) or on how far loading has got. A type with no
+// entry is a test failure, not a Shell-side TypeError.
+const EXPECTED_LAYOUTS = manifest?.layouts ?? {};
 const configPath = GLib.build_filenamev([GLib.get_user_config_dir(), 'widgetry', 'config.json']);
 const CONFIGURATOR_PATH = '/io/github/brent_holden/Widgetry/Configurator';
 const CONFIGURATOR_INTERFACE = 'io.github.brent_holden.Widgetry.Configurator';
@@ -228,7 +231,11 @@ function checkEntry(entry, stage, context) {
     const name = `${stage} ${widget.id} (${widget.type})`;
     if (!check(model, `${name}: no model`))
         return;
-    check(LAYOUTS[widget.type].includes(model.layout), `${name}: layout ${model.layout}`);
+    const layouts = EXPECTED_LAYOUTS[widget.type];
+    if (Array.isArray(layouts) && layouts.length > 0)
+        check(layouts.includes(model.layout), `${name}: layout ${model.layout}`);
+    else
+        check(false, `${name}: no expected layouts in the coverage manifest`);
     check(typeof model.title === 'string' && model.title.length > 0, `${name}: empty title`);
     for (const bad of badStrings(model))
         check(false, `${name}: ${bad}`);
@@ -280,6 +287,7 @@ function checkEntries(stage) {
 }
 
 async function run() {
+    check(manifest !== null, `coverage manifest: ${manifestError ?? 'not loaded'}`);
     await waitForStartup();
     const monitors = Main.layoutManager.monitors || [];
     const monitorInfo = monitors.map((monitor, index) => {
@@ -370,7 +378,7 @@ async function run() {
     configStamp = fileStamp(configPath); // the stack resize
 
     await stackTurning();
-    await extraCoverage();
+    await coveragePasses();
     await overviewVisibility();
     await dualMonitorPlacement();
     await minDistanceCoverage();
@@ -978,31 +986,78 @@ async function stackTurning() {
     steps.push('stack-reduced-motion');
 }
 
-// The main config is capped at MAX_WIDGETS (40). Three online list widgets
-// live in a supplemental file so the shell still checks every type without
-// dropping any coverage from the main run.
-async function extraCoverage() {
-    const path = GLib.getenv('HELPER_EXTRA_CONFIG');
-    if (!path)
+// Load every config the manifest lists as coverage. The main config is
+// already checked at startup; this pass proves the supplemental and generated
+// files (legacy-coverage.json today, per-family files later) load every listed
+// type, and that the manifest's type lists and expected layouts are complete.
+async function coveragePasses() {
+    if (!check(manifest !== null, `coverage manifest: ${manifestError ?? 'missing'}`))
         return;
     const original = readConfig();
-    const [, bytes] = GLib.file_get_contents(path);
-    const extra = JSON.parse(new TextDecoder().decode(bytes));
-    writeFile(configPath, JSON.stringify(extra));
-    check(await until(() => entries().length === extra.widgets.length &&
-        entries().every(entry => entry.model), 10000),
-    `the extra config did not load: ${entries().length} widgets`);
-    const ids = entries().map(entry => entry.widget.id).sort();
-    const expected = ['h-pihole', 'h-server-status', 'h-syncthing'];
-    check(JSON.stringify(ids) === JSON.stringify(expected),
-        `extra config ids were ${JSON.stringify(ids)}, expected ${JSON.stringify(expected)}`);
-    await settled();
-    checkEntries('extra');
-    writeFile(configPath, JSON.stringify(original));
-    check(await until(() => entries().length === original.widgets.length &&
-        entries().every(entry => entry.model), 10000),
-    'the main config did not return after the extra coverage pass');
-    await settled();
+    const originalEnabled = original.widgets.filter(widget => widget.enabled !== false);
+    try {
+        for (const file of manifest.coverage ?? []) {
+            const expectedTypes = manifest.configs?.[file];
+            if (!check(Array.isArray(expectedTypes), `${file}: no type list in the manifest`))
+                continue;
+            let config;
+            try {
+                const path = GLib.build_filenamev([manifestDir, file]);
+                const [, bytes] = GLib.file_get_contents(path);
+                config = JSON.parse(new TextDecoder().decode(bytes));
+            } catch (error) {
+                check(false, `${file}: could not read config: ${error}`);
+                continue;
+            }
+            const types = config.widgets.map(widget => widget.type);
+            check(JSON.stringify(types) === JSON.stringify(expectedTypes),
+                `${file}: type list ${JSON.stringify(types)} does not match the manifest`);
+            for (const type of new Set(types)) {
+                const layouts = EXPECTED_LAYOUTS[type];
+                check(Array.isArray(layouts) && layouts.length > 0,
+                    `${file}: no expected layouts for ${type}`);
+            }
+            const ids = config.widgets.map(widget => widget.id);
+            check(new Set(ids).size === ids.length, `${file}: duplicate widget ids`);
+
+            writeFile(configPath, JSON.stringify(config));
+            const enabled = config.widgets.filter(widget => widget.enabled !== false);
+            // Derive the expected ids/types from the config file. Waiting on
+            // the ids (not just the count) keeps two same-sized coverage
+            // configs from validating the previous config's cards.
+            const expectedIds = enabled.map(widget => widget.id).sort();
+            const loaded = await until(() => {
+                const current = entries();
+                const ids = current.map(entry => entry.widget.id).sort();
+                return JSON.stringify(ids) === JSON.stringify(expectedIds) &&
+                    current.every(entry => entry.model);
+            }, 10000);
+            check(loaded,
+                `${file}: ${entries().length}/${enabled.length} widgets with models`);
+            if (!loaded)
+                continue;
+            // Prove the running desktop matches the config file.
+            const actualIds = entries().map(entry => entry.widget.id).sort();
+            check(JSON.stringify(actualIds) === JSON.stringify(expectedIds),
+                `${file}: loaded ids ${JSON.stringify(actualIds)}`);
+            const typeById = new Map(config.widgets.map(widget => [widget.id, widget.type]));
+            check(entries().every(entry => typeById.get(entry.widget.id) === entry.widget.type),
+                `${file}: an entry's type differs from the config`);
+            await settled();
+            checkEntries(`coverage ${file}`);
+        }
+    } finally {
+        writeFile(configPath, JSON.stringify(original));
+        const originalIds = originalEnabled.map(widget => widget.id).sort();
+        check(await until(() => {
+            const current = entries();
+            const ids = current.map(entry => entry.widget.id).sort();
+            return JSON.stringify(ids) === JSON.stringify(originalIds) &&
+                current.every(entry => entry.model);
+        }, 10000),
+        'the main config did not return after the coverage passes');
+        await settled();
+    }
     // The drag test leaves h-note at the bottom-right corner, where its shadow
     // margin intentionally extends past the monitor, so check the restored
     // identity/models here rather than the initial-layout bounds.
@@ -1012,12 +1067,12 @@ async function extraCoverage() {
         'the restored config ids differ from the main config');
     check(entries().every(entry => entry.model), 'a restored widget has no model');
     check(entries().filter(entry => entry.widget.stack === 'demo' && entry.actor.visible).length === 1,
-        'the rotating stack did not return after the extra coverage pass');
+        'the rotating stack did not return after the coverage passes');
     check(entries().some(entry => entry.widget.id === 'h-stack-a') &&
         entries().some(entry => entry.widget.id === 'h-stack-b') &&
         entries().some(entry => entry.widget.id === 'h-stack-c'),
-    'the demo stack members did not return after the extra coverage pass');
-    steps.push('extra-coverage');
+    'the demo stack members did not return after the coverage passes');
+    steps.push('coverage');
 }
 
 // The Shell hides desktop actors for the overview and shows them again on

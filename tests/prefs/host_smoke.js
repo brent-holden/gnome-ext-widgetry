@@ -1096,17 +1096,30 @@ async function galleryPreview(editor) {
     await screenshot(editor.window, 'prefs-gallery');
     check(editor.registry.size === registrySize + 1,
         `the open gallery did not track one refresh source (${registrySize} -> ${editor.registry.size})`);
-    // Rows and their + buttons survive search; activation only previews.
+    // Rows and their + buttons survive search; activation only previews. The
+    // combined gallery catalog (legacy + extra) must reach every catalog type
+    // exactly once, and empty search must return that same set.
     check(types.every(type => addDialog.rows[type] instanceof Adw.ActionRow),
         'the gallery lost catalog rows');
     check(types.every(type => addDialog.rows[type].addButton instanceof Gtk.Button),
         'gallery rows lost their add buttons');
+    check(Object.keys(addDialog.rows).length === types.length,
+        `the gallery built ${Object.keys(addDialog.rows).length} rows for ${types.length} types`);
     const all = addDialog.search('');
     check(all.length === types.length, `empty search returned ${all.length} types`);
+    check(new Set(all).size === all.length, 'empty search returned a type more than once');
+    check(types.every(type => all.includes(type)), 'empty search omitted a catalog type');
     check(types.every(type => addDialog.rows[type].visible), 'empty search hid rows');
     check(JSON.stringify(addDialog.search('music')) === '["now_playing"]', 'gallery search failed');
     check(!addDialog.rows.disk.visible && addDialog.rows.now_playing.visible,
         'search did not filter rows');
+    // Category labels come from the combined CATEGORIES source, so a label
+    // query must return exactly that group and filter the rows to match.
+    const outdoors = ['weather', 'wind', 'air_quality', 'radar', 'sky', 'stargazing', 'iss'];
+    check(JSON.stringify(addDialog.search('Weather & Sky')) === JSON.stringify(outdoors),
+        'category-label search failed');
+    check(types.every(type => addDialog.rows[type].visible === outdoors.includes(type)),
+        'category search did not filter rows to the group');
     addDialog.search('');
     check(addDialog.rows.disk.visible, 'clearing search did not restore rows');
 

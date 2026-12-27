@@ -57,6 +57,13 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 private_env "$WORK"
+
+# Fail before GNOME Shell starts when the manifest does not cover the whole
+# catalog, a generated config is stale, or a type has no expected layouts.
+gjs -m "$ROOT/tests/shell/make-coverage.js" "$ROOT/tests/shell/coverage-manifest.json" \
+    --check "$ROOT/tests/shell" || exit 1
+"$ROOT/tests/js/run-all.sh" shellconfig || exit 1
+
 mkdir -p "$WORK"/{out,zip}
 
 # 1. Install from the zip, so the zip itself is what gets tested.
@@ -66,9 +73,14 @@ cp -r "$ROOT/tests/shell/$HELPER" "$XDG_DATA_HOME/gnome-shell/extensions/"
 
 # 2. Configuration, a fresh weather cache and GSettings. The helper comes
 # first: GNOME Shell re-enables extensions enabled after one it disables.
+# The coverage manifest names every config; make-coverage.js writes the
+# generated ones (legacy-coverage.json and, later, per-family files).
 mkdir -p "$XDG_CONFIG_HOME/widgetry" "$XDG_CACHE_HOME/widgetry/weather" "$XDG_CONFIG_HOME/glib-2.0/settings"
 cp "$ROOT/tests/shell/config.json" "$XDG_CONFIG_HOME/widgetry/config.json"
+cp "$ROOT/tests/shell/config.json" "$WORK/config.json"
+cp "$ROOT/tests/shell/coverage-manifest.json" "$WORK/coverage-manifest.json"
 cp "$ROOT/tests/shell/extra-config.json" "$WORK/extra-config.json"
+gjs -m "$ROOT/tests/shell/make-coverage.js" "$ROOT/tests/shell/coverage-manifest.json" "$WORK" || exit 1
 cp "$ROOT/tests/shell/dual-monitor-config.json" "$WORK/dual-monitor-config.json"
 cp "$ROOT/tests/shell/min-distance-config.json" "$WORK/min-distance-config.json"
 cp "$ROOT/tests/shell/min-distance-stack-config.json" "$WORK/min-distance-stack-config.json"
@@ -124,7 +136,7 @@ EOF
 export GSETTINGS_BACKEND=keyfile NO_AT_BRIDGE=1 GTK_A11Y=none
 export WIDGETRY_DEBUG_TIMING=0
 export HELPER_OUT="$WORK/out"
-export HELPER_EXTRA_CONFIG="$WORK/extra-config.json"
+export HELPER_MANIFEST="$WORK/coverage-manifest.json"
 export HELPER_DUAL_CONFIG="$WORK/dual-monitor-config.json"
 export HELPER_MIN_DISTANCE_CONFIG="$WORK/min-distance-config.json"
 export HELPER_MIN_DISTANCE_STACK_CONFIG="$WORK/min-distance-stack-config.json"
@@ -336,7 +348,7 @@ function table(data) {
 if (Object.keys(samples).length === 0)
     problems.push('no Widgetry timing lines in the steady-state window');
 const text = "Steady state (10 s after a warm-up, the main config's widget types;\n" +
-    'the supplemental config is checked separately):\n' + table(samples) +
+    'the other coverage configs are checked separately):\n' + table(samples) +
     '\n\nWhole run (includes start-up, reconfiguration, disable and re-enable):\n' +
     table(everything) + '\n';
 GLib.file_set_contents(pathIn(outDir, 'timing.txt'), text);

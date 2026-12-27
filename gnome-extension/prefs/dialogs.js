@@ -68,6 +68,8 @@ export function gatherSignals() {
 }
 
 // The widget gallery: suggestions, then every type by category, with search.
+// CATEGORIES is the combined legacy + extra catalog, so every type the
+// extension can normalize gets exactly one row here.
 // onPick(type) adds one; existing lists the types already on the desktop.
 // options.preview(type) returns {widget, model, height, colors} for the side
 // pane, and options.registry tracks the one-second refresh source.

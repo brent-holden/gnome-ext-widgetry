@@ -136,12 +136,19 @@ function describeDifference(id, actual, expected) {
 }
 
 describe('golden model fixtures', () => {
-    it('covers every widget type with unique case ids', () => {
+    it('covers every legacy oracle type with unique case ids', () => {
         const cases = INPUTS.cases;
         assertEqual(cases.length, 234);
         const ids = cases.map(item => item.id);
         assertEqual(new Set(ids).size, ids.length);
-        assertEqual(new Set(cases.map(item => item.type)), new Set(WIDGET_TYPES));
+        // The fixture is the frozen Python oracle: its own type set is the
+        // legacy set. New catalog types are covered by renderer/scene and
+        // provider tests, so the current catalog only has to be a superset.
+        const legacyTypes = new Set(cases.map(item => item.type));
+        const catalog = new Set(WIDGET_TYPES);
+        assertEqual(catalog.size, WIDGET_TYPES.length, 'duplicate types in the catalog');
+        for (const type of legacyTypes)
+            assert(catalog.has(type), `legacy oracle type ${type} is missing from the catalog`);
         assertEqual(Object.keys(GOLDEN).sort(), [...ids].sort());
     });
 
