@@ -983,3 +983,17 @@ export {
     alertNotification, alertUrl, alertsUrl, cacheExpiry, cachePolicy, observeAlerts,
     parseAlerts, parseCacheHeaders, parseNwsAlerts, retryAfterSeconds,
 } from './alerts.js';
+
+// NOAA tides. The implementation lives in lib/tides.js; re-export it here for
+// the same provider-oriented access as the other online sources.
+export {
+    NOAA_API_DOCS, NOAA_DATA_URL, NOAA_LOOKUP_URL, NOAA_STATION_LOOKUP,
+    NOAA_STATION_PAGE, NOAA_STATIONS_URL, TIDES_CACHE_SECONDS, TIDES_RETRY_SECONDS,
+    TIDE_DATUMS, TIDE_STATION_PATTERN, TIDE_UNITS, apiDate, detectDstPolicy,
+    dstBounds, formatTideHeight, formatTideTime, nextHighLow, nextTides,
+    parseNoaaPredictions, parseNoaaStation, parsePredictions, parseStation,
+    parseTideTime, parseTides, predictionError, predictionsUrl, predictionWindow,
+    standardOffsetSeconds, stationMetadataUrl, stationOffsetSeconds, stationPageUrl,
+    stationTime, stationZoneLabel, tideCacheKey, tideCurve, tidePredictionsUrl,
+    validStationId,
+} from './tides.js';

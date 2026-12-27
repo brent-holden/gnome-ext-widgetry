@@ -26,6 +26,24 @@
     "notify": false,
     "notify_severity": "severe"
    }
+  },
+  {
+   "id": "cov-tides",
+   "type": "tides",
+   "title": "Tides",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 316,
+   "y": 16,
+   "width": 250,
+   "refresh": 300,
+   "enabled": true,
+   "options": {
+    "station": "",
+    "tide_units": "english",
+    "datum": "MLLW",
+    "show_curve": true
+   }
   }
  ]
 }

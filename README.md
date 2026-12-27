@@ -87,7 +87,7 @@ mockup.
 
 ## What it can show
 
-Forty-nine widgets, plus community plugins:
+Fifty widgets, plus community plugins:
 
 ![Eleven more widgets on GNOME Shell 51](docs/more-widgets-dark.jpg)
 
@@ -103,6 +103,9 @@ Forty-nine widgets, plus community plugins:
 - Severe weather alerts: active US National Weather Service watches, warnings,
   and advisories for the chosen city, with severity, urgency, times, area, and
   safety instructions; optional notifications for new alerts
+- Tides: NOAA high/low predictions for a coastal station, with the next high
+  and low, rising/falling state, feet or meters, an explicit datum, and an
+  optional 24-hour curve; times use the station's own standard/daylight clock
 - Wind: current speed and gusts, a compass showing where the wind blows,
   the strongest wind and gusts in the next 24 hours, and an hourly forecast;
   click it for a live wind map on [Windy](https://www.windy.com)
@@ -323,6 +326,7 @@ the online and account widgets below is read on this computer.
 | Sun & Moon | Calculated from the chosen city's coordinates | Only the one-time city search |
 | Weather | [Open-Meteo](https://open-meteo.com) (default) or [MET Norway](https://www.met.no/), your choice | The chosen city's coordinates and units, to the selected provider only |
 | Severe Weather Alerts | [US National Weather Service](https://www.weather.gov/documentation/services-web-api) active alerts for the chosen point | The chosen city's coordinates (4 decimals), to api.weather.gov only. US and territories only |
+| Tides | [NOAA CO-OPS](https://tidesandcurrents.noaa.gov/) high/low and hourly predictions for the configured station | The NOAA station ID, units, and datum, to api.tidesandcurrents.noaa.gov only. No key or account |
 | Next Meeting | The same event list as Calendar | No |
 | Stocks | [Yahoo Finance](https://finance.yahoo.com)'s chart API | The ticker symbols you entered |
 | News Feeds | Each feed address you entered | A request to each feed's site |
@@ -359,7 +363,7 @@ Online widgets send only what the table lists, with the same generic
 `Widgetry/<version> (+https://github.com/brent-holden/widgetry)` user agent as
 weather. Each reply is capped at 2 MiB and parsed as data; nothing in it is
 run. Requests are shared between cards with the same settings and made at most
-once a minute (less often for forecasts and alerts).
+once a minute (less often for forecasts, alerts, and tides).
 
 ## Weather and privacy
 
@@ -435,6 +439,34 @@ region-mapping and feed-parser design. The newer MeteoGate EDR API does offer
 GeoJSON spatio-temporal queries, but it requires an API key and a separate
 provider/authentication and terms design. MeteoAlarm support is therefore
 deferred to a follow-up task; this release does not claim European coverage.
+
+### NOAA tides
+
+The Tides card uses [NOAA CO-OPS](https://tidesandcurrents.noaa.gov/) predictions
+for a station you choose by ID. Settings links to NOAA's station map and shows
+an example ID; no account or API key is needed. Enter a US coastal, Great Lakes,
+or territorial station that offers tide predictions.
+
+- **Units and datum** are explicit: feet or meters, and a choice of MLLW, MSL,
+  MTL, MHW, MLW, NAVD88, or station datum. Heights are shown exactly in the
+  selected datum; the default is MLLW.
+- **Station time zone and DST** are handled from NOAA's own data. Prediction
+  times are requested in local standard time (`lst`, which never includes
+  DST) and compared with NOAA's `lst_ldt` product to detect whether the
+  station actually applies daylight time. This avoids trusting the
+  `observedst` metadata flag alone: some stations, including Pearl Harbor,
+  report it while staying on standard time year-round. The card shows the
+  next high and low with heights, the current rising/falling state when it
+  can be derived, and an optional 24-hour curve.
+- **Caching** is daily per station, units, and datum, so opening Settings or
+  adding a second card does not repeatedly download the same predictions. The
+  card keeps recomputing the next tide from the cached predictions as the day
+  advances. A transient provider failure is retried after about five minutes;
+  the card's manual refresh action always forces a new request. There is no
+  coordinate-bearing tide cache: only the station ID is sent to NOAA.
+- **Failures are distinct**: an unknown station, a station without predictions
+  for the chosen datum, an empty response, offline mode, and provider errors
+  each have their own state. Clicking the card opens the NOAA station page.
 
 ## Configuration
 
@@ -569,12 +601,14 @@ Examples and how to write one are in [plugins/](plugins/README.md).
   graphics card shows "Asleep" instead of being woken up to read it.
 - Top Processes sums memory across an app's processes, so shared memory is
   counted more than once, as in most process lists.
-- Weather, Wind, and Weather Alerts need a network connection. Weather depends
-  on the selected provider (Open-Meteo or MET Norway); Wind, air quality, and
-  stargazing cloud cover depend on Open-Meteo being available. Weather Alerts
-  uses NWS and is limited to the US and its territories; MeteoAlarm/European
-  coverage is a separate follow-up. The city search returns the service's best
-  matches; pick the right one from the list when names are ambiguous.
+- Weather, Wind, Weather Alerts, and Tides need a network connection. Weather
+  depends on the selected provider (Open-Meteo or MET Norway); Wind, air
+  quality, and stargazing cloud cover depend on Open-Meteo being available.
+  Weather Alerts uses NWS and is limited to the US and its territories;
+  MeteoAlarm/European coverage is a separate follow-up. Tides uses NOAA
+  CO-OPS and needs a valid station that offers predictions. The city search
+  returns the service's best matches; pick the right one from the list when
+  names are ambiguous.
 - The Settings preview follows the real work area published by the extension,
   including hidden or moved panels. Without the extension it falls back to a
   standard top bar.

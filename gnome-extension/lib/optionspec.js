@@ -9,9 +9,12 @@
 // with coordinates: keys lists every option it sets), server (a host name
 // for a network service), file (empty or an absolute path) and secret (kept
 // by credentials.js, never in config.json; tied to `bound` or to the `bind`
-// option values joined with "|"). lookup is a provider-aware help link: its
-// providerKey choice selects the metadata in sources.js, and it sets no
-// option. hidden rows are options the editor does not show.
+// option values joined with "|"). lookup is a help link: providerKey selects
+// metadata in sources.js for provider-aware rows, or the row carries static
+// `lookup` metadata (for example NOAA tides); it sets no option. hidden rows
+// are options the editor does not show.
+
+import {NOAA_STATION_LOOKUP} from './tides.js';
 
 export const WIDGET_TYPES = {
     clock: ['Clock', 'Time and date, with optional seconds', 'preferences-system-time-symbolic'],
@@ -65,6 +68,7 @@ export const WIDGET_TYPES = {
     plugin: ['Community Widget', 'A widget from an installed plugin: news, prices, your own data', 'application-x-addon-symbolic'],
     radar: ['Rain Radar', 'Live rain and snow radar around your city', 'weather-showers-scattered-symbolic'],
     alerts: ['Weather Alerts', 'US National Weather Service watches and warnings', 'dialog-warning-symbolic'],
+    tides: ['Tides', 'NOAA high/low tide predictions and a 24-hour curve', 'mark-location-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -375,6 +379,30 @@ export const OPTION_SPEC = {
                     ['severe', 'Severe and higher'],
                     ['extreme', 'Extreme only'],
                 ]},
+        ],
+    },
+    tides: {
+        description: 'Tide predictions come from NOAA CO-OPS for the station you choose. ' +
+            'Times are shown in the station\'s local standard/daylight time, heights use the ' +
+            'selected datum, and predictions are cached for the day. No account or key is needed.',
+        rows: [
+            {key: 'station', kind: 'text', label: 'NOAA station ID',
+                invalid: 'Enter a NOAA station ID (letters and digits)'},
+            {key: 'station_lookup', keys: [], kind: 'lookup', label: 'Find your NOAA station',
+                lookup: NOAA_STATION_LOOKUP},
+            {key: 'tide_units', kind: 'choice', label: 'Units',
+                choices: [['english', 'Feet'], ['metric', 'Meters']]},
+            {key: 'datum', kind: 'choice', label: 'Datum',
+                choices: [
+                    ['MLLW', 'Mean lower low water (MLLW)'],
+                    ['MSL', 'Mean sea level (MSL)'],
+                    ['MTL', 'Mean tide level (MTL)'],
+                    ['MHW', 'Mean high water (MHW)'],
+                    ['MLW', 'Mean low water (MLW)'],
+                    ['NAVD', 'NAVD88'],
+                    ['STND', 'Station datum'],
+                ]},
+            {key: 'show_curve', kind: 'switch', label: '24-hour tide curve'},
         ],
     },
     command: {

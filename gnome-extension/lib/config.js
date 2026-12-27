@@ -136,6 +136,12 @@ export const WIDGET_DEFAULTS = {
             notify: false, notify_severity: 'severe',
         },
     },
+    tides: {
+        title: 'Tides', refresh: 300,
+        options: {
+            station: '', tide_units: 'english', datum: 'MLLW', show_curve: true,
+        },
+    },
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -155,6 +161,7 @@ export const TEXT_PATTERNS = {
     url: [URL_PATTERN, 'an http(s) address'],
     username: [/^[^\x00-\x1f\x7f]{1,254}$/u, 'a user name without control characters'],
     folder: [/^[^\x00-\x1f\x7f]{1,100}$/u, 'a folder name without control characters'],
+    station: [/^[A-Za-z0-9]{1,16}$/, 'a NOAA station ID (letters and digits)'],
     file: [/^\/[^\x00-\x1f\x7f]{0,511}$/u, 'an absolute path'],
     directory: [/^\/[^\x00-\x1f\x7f]{0,511}$/u, 'an absolute path'],
 };
@@ -223,7 +230,7 @@ export const WIDGET_TYPES = [
     'rss', 'server_status', 'air_quality', 'sports', 'iss', 'stargazing',
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole',
     'syncthing', 'email', 'packages', 'tasks', 'backup', 'pomodoro',
-    'clipboard', 'photo', 'plugin', 'radar', 'alerts',
+    'clipboard', 'photo', 'plugin', 'radar', 'alerts', 'tides',
 ];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
 export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
@@ -314,7 +321,7 @@ function normalizeWidget(raw) {
             options[key] = defaults.options[key];
     }
     for (const key of ['index', 'league', 'provider', 'units_fallback', 'weather_provider',
-        'notify_severity']) {
+        'notify_severity', 'tide_units', 'datum']) {
         if (key in options && !OPTION_CHOICES[key].includes(options[key]))
             options[key] = defaults.options[key];
     }
@@ -460,6 +467,8 @@ const OPTION_CHOICES = {
     units_fallback: ['celsius', 'fahrenheit'],
     weather_provider: ['open-meteo', 'met-norway'],
     notify_severity: ['moderate', 'severe', 'extreme'],
+    tide_units: ['english', 'metric'],
+    datum: ['MLLW', 'MSL', 'MTL', 'MHW', 'MLW', 'NAVD', 'STND'],
     target: ['gateway', 'internet', 'custom'],
     sort: ['cpu', 'memory'],
     parse: ['text', 'number', 'lines'],
@@ -473,7 +482,7 @@ const BOOLEAN_OPTIONS = [
     'show_date', 'show_seconds', 'show_bar', 'show_os', 'show_host', 'show_forecast',
     'show_graph', 'show_art', 'show_month', 'group', 'show_moon', 'include_system',
     'show_hourly', 'system', 'flatpak', 'show_pollen', 'participating', 'show_done',
-    'notify', 'shuffle', 'show_caption', 'show_peak',
+    'notify', 'shuffle', 'show_caption', 'show_peak', 'show_curve',
 ];
 const INTEGER_OPTIONS = {
     count: [1, 10], days: [1, 31], max_events: [1, 8], hours: [3, 12],

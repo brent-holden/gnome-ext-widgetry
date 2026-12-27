@@ -308,7 +308,11 @@ function lookupRow(spec, providerId, ctx) {
     buttons.append(docs);
     action.add_suffix(buttons);
 
-    let current = transitProvider(providerId);
+    // A row may carry static metadata (for example the NOAA station lookup) or
+    // resolve it from a provider choice (transit). Either way nothing is
+    // fetched and no browser is launched until the user activates a button.
+    const resolve = provider => spec.lookup ?? transitProvider(provider);
+    let current = resolve(providerId);
     const launch = uri => {
         if (!uri)
             return;
@@ -326,7 +330,7 @@ function lookupRow(spec, providerId, ctx) {
     docs.connect('clicked', () => launch(current?.docsUrl));
 
     const update = provider => {
-        current = transitProvider(provider);
+        current = resolve(provider);
         if (!current) {
             action.set_subtitle('Choose an operator to see its stop ID format and lookup page.');
             action.update_property([Gtk.AccessibleProperty.LABEL],
@@ -340,7 +344,7 @@ function lookupRow(spec, providerId, ctx) {
             [`${spec.label}. ${current.hint} Example: ${current.example}`]);
         open.set_sensitive(true);
         open.update_property([Gtk.AccessibleProperty.LABEL],
-            [`Open ${current.label} stop lookup in your browser`]);
+            [`Open ${current.label} ${current.lookupNoun ?? 'stop lookup'} in your browser`]);
         const hasDocs = current.docsUrl && current.docsUrl !== current.lookupUrl;
         docs.set_visible(Boolean(hasDocs));
         if (hasDocs) {

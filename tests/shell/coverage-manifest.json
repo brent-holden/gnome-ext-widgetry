@@ -70,7 +70,8 @@
    "uptime"
   ],
   "coverage-environment.json": [
-   "alerts"
+   "alerts",
+   "tides"
   ],
   "dual-monitor-config.json": [
    "note",
@@ -260,6 +261,10 @@
   "alerts": [
    "big",
    "list"
+  ],
+  "tides": [
+   "big",
+   "latency"
   ]
  }
 }
