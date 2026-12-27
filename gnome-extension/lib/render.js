@@ -12,7 +12,8 @@ import GLib from 'gi://GLib';
 import {formatBytes, formatDuration, formatFixed, formatRate, roundHalfEven} from './stats.js';
 import {renderTemplate} from './template.js';
 import {ageText, condition} from './weather.js';
-import {forecastUrl, windMapUrl} from './sources.js';
+import {openMeteo, providerFor} from './weatherproviders.js';
+import {windMapUrl} from './sources.js';
 import {EXTENDED, cardHeight as extendedHeight, cardModel, drawExtended} from './cards.js';
 
 export const FONT = 'Adwaita Sans, Cantarell, Inter, sans-serif';
@@ -493,7 +494,8 @@ export function weatherModel(widget, weather, now) {
     const location = options.location || 'Weather';
     if (options.latitude === null || options.latitude === undefined)
         return {layout: 'big', value: 'Pick a city', primary: 'Open Widgetry to choose a location'};
-    const link = forecastUrl(options.latitude, options.longitude);
+    const provider = providerFor(options.weather_provider);
+    const link = (provider.pageUrl ?? openMeteo.pageUrl)(options.latitude, options.longitude);
     if (!weather)
         return {layout: 'big', value: '–', primary: `${location} · waiting for data`, link};
     const [description, icon] = condition(weather.code);

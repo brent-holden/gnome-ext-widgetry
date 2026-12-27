@@ -6,6 +6,10 @@
 
 import GLib from 'gi://GLib';
 
+import {defaultUnitsFallback} from './units.js';
+
+export {defaultUnitsFallback, localeCountry, resolveUnits} from './units.js';
+
 export const CONFIG_SCHEMA = 1;
 
 export const WIDGET_DEFAULTS = {
@@ -75,6 +79,11 @@ export const WIDGET_DEFAULTS = {
         options: {
             location: '', latitude: null, longitude: null,
             units: 'auto', show_forecast: true,
+            weather_provider: 'open-meteo',
+            // US-configured installs default to Fahrenheit; elsewhere the
+            // explicit fallback is Celsius. Old configs without the key use
+            // the same locale-derived default at runtime.
+            units_fallback: defaultUnitsFallback(),
         },
     },
     wind: {
@@ -263,6 +272,12 @@ function normalizeWidget(raw) {
                 options[key] = raw.options[key];
         }
     }
+    // units_fallback is an optional override: an old config keeps its units
+    // and lets the runtime derive the fallback from the locale. Materializing
+    // it here would freeze a locale-dependent value into every old weather
+    // widget (and the frozen config corpus).
+    if (!raw.options || !Object.hasOwn(raw.options, 'units_fallback'))
+        delete options.units_fallback;
     if ('zones' in options) {
         options.zones = Array.isArray(options.zones)
             ? options.zones.filter(zone => typeof zone === 'string').slice(0, 6) : [];
@@ -291,7 +306,7 @@ function normalizeWidget(raw) {
                 (options[key] === '' || pattern.test(options[key]))))
             options[key] = defaults.options[key];
     }
-    for (const key of ['index', 'league', 'provider']) {
+    for (const key of ['index', 'league', 'provider', 'units_fallback', 'weather_provider']) {
         if (key in options && !OPTION_CHOICES[key].includes(options[key]))
             options[key] = defaults.options[key];
     }
@@ -384,11 +399,16 @@ export function normalizeConfig(raw) {
 export function newWidget(type, changes = {}) {
     const defaults = WIDGET_DEFAULTS[type];
     const id = GLib.uuid_string_random().replaceAll('-', '').slice(0, 12);
-    return {
+    const widget = {
         id, type, title: defaults.title, monitor: 0, anchor: 'top-right', x: 32, y: 32, width: 250,
         refresh: defaults.refresh, enabled: true, options: JSON.parse(JSON.stringify(defaults.options)),
         ...changes,
     };
+    // A new weather widget gets the install's locale-derived fallback at
+    // creation time, not a value frozen when this module was imported.
+    if (type === 'weather' && !changes.options?.units_fallback)
+        widget.options.units_fallback = defaultUnitsFallback();
+    return widget;
 }
 
 export const PRESETS = ['starter', 'minimal', 'system'];
@@ -429,6 +449,8 @@ const OPTION_CHOICES = {
     align: ['left', 'center', 'right'],
     category: ['mixed', 'fedora', 'linux'],
     units: ['auto', 'celsius', 'fahrenheit'],
+    units_fallback: ['celsius', 'fahrenheit'],
+    weather_provider: ['open-meteo', 'met-norway'],
     target: ['gateway', 'internet', 'custom'],
     sort: ['cpu', 'memory'],
     parse: ['text', 'number', 'lines'],

@@ -9,7 +9,9 @@ import Gtk from 'gi://Gtk?version=4.0';
 import PangoCairo from 'gi://PangoCairo';
 
 import {approve, isApproved} from '../lib/approvals.js';
-import {ACCENTS, LIST_OPTIONS, MAX_LIST_ITEMS, SIZE_WIDTHS, TEXT_PATTERNS} from '../lib/config.js';
+import {
+    ACCENTS, LIST_OPTIONS, MAX_LIST_ITEMS, SIZE_WIDTHS, TEXT_PATTERNS, WIDGET_DEFAULTS,
+} from '../lib/config.js';
 import {hasSecret, putSecret} from '../lib/credentials.js';
 import {OPTION_SPEC} from '../lib/optionspec.js';
 import {effectiveSettings, formatArgv, listPluginsSync, textSettingOk} from '../lib/plugins.js';
@@ -358,7 +360,9 @@ export function optionsGroup(widget, ctx) {
     if (!rows.length)
         return null;
     const id = widget.id;
-    const options = widget.options;
+    // Optional defaults (for example the weather fallback) may be absent
+    // from an old config; show the same value the runtime will use.
+    const options = {...WIDGET_DEFAULTS[widget.type].options, ...widget.options};
     const setOption = (key, value) => ctx.apply(ops.setOption(id, key, value));
     const result = group('Options', spec.description ?? null);
     const lookupRows = [];

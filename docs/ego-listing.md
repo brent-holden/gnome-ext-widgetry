@@ -68,10 +68,18 @@ GNOME's screenshot tool.
 ## Privacy disclosures (for the listing and reviewer notes)
 
 - **Weather, air quality, stargazing, radar.** The city name is sent once to
-  Open-Meteo's geocoding API; after that only the city's coordinates (4
-  decimals) and units go to Open-Meteo (at most every 15 minutes per city).
-  Radar fetches RainViewer/NASA GIBS tiles around those coordinates. No IP
-  geolocation, no identifiers beyond a `Widgetry/<version>` user agent.
+  Open-Meteo's geocoding API. Weather then sends the city's coordinates (4
+  decimals) and units to the provider chosen in Settings: Open-Meteo (the
+  default, at most every 15 minutes per city) or MET Norway (never before the
+  response's `Expires` time, with `If-Modified-Since` for unchanged data).
+  Air quality, stargazing cloud cover, and Wind stay on Open-Meteo. Radar
+  fetches RainViewer/NASA GIBS tiles around those coordinates. No IP
+  geolocation. The only identifier is the `Widgetry/<version>
+  (+https://github.com/brent-holden/widgetry)` user agent (a project URL, not
+  a personal email). Forecasts are cached in the private
+  `~/.cache/widgetry/weather` directory; the filename contains the rounded
+  coordinates and units (with a provider suffix for MET Norway), the one
+  intentional coordinate-bearing cache-name exception.
 - **Network Performance (ping).** One `ping -c 1 -n -W 2 -- <host>` per
   refresh to the default router (stays on the LAN), Cloudflare `1.1.1.1` if
   the user picks Internet, or a validated user host. No shell; the host can

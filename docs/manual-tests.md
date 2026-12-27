@@ -169,9 +169,13 @@ any other extension's settings window first (one prefs window per host).
       `cat /sys/class/drm/card*/device/power/runtime_status` stays
       `suspended` with a GPU widget on the desktop.
 - [ ] Weather: search an ambiguous city (e.g. Portland) and pick from the
-      list; check units in a US and a non-US locale; go offline and confirm the
-      card keeps the last reading with its age; reconnect and confirm it
-      refreshes within 15 minutes.
+      list; switch the forecast provider between Open-Meteo and MET Norway and
+      confirm the data and click target follow the choice (Windy vs yr.no),
+      while Wind, Air Quality, and Stargazing stay on Open-Meteo; check Auto
+      units in a US and a non-US locale and the fallback under `LC_ALL=C`; go
+      offline and confirm the card keeps the last reading with its age;
+      reconnect and confirm it refreshes within 15 minutes for Open-Meteo,
+      or by the MET response's `Expires` time for MET Norway.
 - [ ] Network Performance: router, Internet, and a custom host; unplug or
       disable Wi-Fi and confirm loss and "Offline"; a VPN with no router.
 - [ ] Now Playing with Spotify, Firefox, and a local player; pause, seek, and
