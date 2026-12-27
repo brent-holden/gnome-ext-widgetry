@@ -40,3 +40,35 @@ describe('sources (frozen from Python parity)', () => {
         });
     });
 });
+
+describe('transit provider metadata', () => {
+    const ids = ['mbta', 'tfl', 'transitous'];
+
+    it('describes every operator with a label, lookup page, docs, example, and hint', () => {
+        assertEqual(Object.keys(sources.TRANSIT_PROVIDERS).sort(), [...ids].sort());
+        for (const id of ids) {
+            const provider = sources.TRANSIT_PROVIDERS[id];
+            assert(provider.label.length > 0, `${id} has no label`);
+            assert(/^https:\/\//.test(provider.lookupUrl), `${id} lookup is not https`);
+            assert(/^https:\/\//.test(provider.docsUrl), `${id} docs are not https`);
+            assert(provider.docsLabel.length > 0, `${id} has no docs label`);
+            assert(provider.example.length > 0, `${id} has no example`);
+            assert(provider.hint.length > 0, `${id} has no hint`);
+            assertEqual(sources.TRANSIT[id], provider.label, `${id} label is not exported in TRANSIT`);
+        }
+    });
+
+    it('selects metadata for the configured operator and null for an ordinary unknown id', () => {
+        for (const id of ids)
+            assertEqual(sources.transitProvider(id), sources.TRANSIT_PROVIDERS[id], id);
+        assertEqual(sources.transitProvider('unknown'), null);
+        assertEqual(sources.transitProvider(''), null);
+        assertEqual(sources.transitProvider(null), null);
+    });
+
+    it('points each operator at its own stop lookup page', () => {
+        assertEqual(sources.transitProvider('mbta').lookupUrl, 'https://www.mbta.com/stops');
+        assertEqual(sources.transitProvider('tfl').lookupUrl, 'https://api.tfl.gov.uk/');
+        assertEqual(sources.transitProvider('transitous').lookupUrl, 'https://transitous.org/');
+    });
+});

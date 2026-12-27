@@ -9,8 +9,9 @@
 // with coordinates: keys lists every option it sets), server (a host name
 // for a network service), file (empty or an absolute path) and secret (kept
 // by credentials.js, never in config.json; tied to `bound` or to the `bind`
-// option values joined with "|"). hidden rows are options the editor does
-// not show.
+// option values joined with "|"). lookup is a provider-aware help link: its
+// providerKey choice selects the metadata in sources.js, and it sets no
+// option. hidden rows are options the editor does not show.
 
 export const WIDGET_TYPES = {
     clock: ['Clock', 'Time and date, with optional seconds', 'preferences-system-time-symbolic'],
@@ -231,12 +232,18 @@ export const OPTION_SPEC = {
     },
     transit: {
         description: 'MBTA and TfL use their own public data; Transitous is a free community service ' +
-            'covering many countries. Stop IDs look like place-pktrm (MBTA), 940GZZLUOXC (TfL), or ' +
-            'de-DELFI_de:11000:900003201_G (Transitous).',
+            'covering many countries. Choose an operator, then use the lookup link to find its stop ID.',
         rows: [
             {key: 'provider', kind: 'choice', label: 'Operator',
                 choices: [['mbta', 'MBTA (Boston)'], ['tfl', 'TfL (London)'], ['transitous', 'Transitous (worldwide)']]},
-            {key: 'stop', kind: 'text', label: 'Stop ID', invalid: 'Enter a stop ID such as place-pktrm'},
+            {key: 'stop', kind: 'text', label: 'Stop ID', providerKey: 'provider',
+                invalid: {
+                    mbta: 'Enter an MBTA stop ID such as place-pktrm',
+                    tfl: 'Enter a TfL StopPoint ID such as 940GZZLUOXC',
+                    transitous: 'Enter a Transitous stop ID such as de-DELFI_de:11000:900003201_G',
+                }},
+            {key: 'stop_lookup', keys: [], kind: 'lookup', providerKey: 'provider',
+                label: 'Find your stop ID'},
             {key: 'count', kind: 'int', label: 'Departures to show', min: 1, max: 10},
         ],
     },
@@ -358,10 +365,10 @@ export const OPTION_SPEC = {
     },
 };
 
-// Every option key a row sets. Non-option rows (like the approval button)
-// contribute none.
+// Every option key a row sets. Non-option rows (the approval and lookup
+// helpers) contribute none.
 export function rowKeys(row) {
-    if (row.kind === 'approval')
+    if (row.kind === 'approval' || row.kind === 'lookup')
         return [];
     return row.keys ?? [row.key];
 }

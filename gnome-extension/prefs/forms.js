@@ -16,6 +16,7 @@ import {effectiveSettings, formatArgv, listPluginsSync, textSettingOk} from '../
 import {readTextAsync} from '../lib/io.js';
 import {formatFixed, parseNetworkInterfaces} from '../lib/stats.js';
 import {ops} from '../lib/store.js';
+import {transitProvider} from '../lib/sources.js';
 import {resolveZone} from '../lib/zones.js';
 
 export const ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
@@ -274,6 +275,82 @@ function zonesText(zones, known) {
     }).join(', ');
 }
 
+// The validation message for a text row. A row may carry provider-specific
+// messages keyed by the current value of its providerKey choice.
+function invalidText(row, options) {
+    const fallback = TEXT_PATTERNS[row.key]?.[1] ?? 'a valid value';
+    if (typeof row.invalid === 'string')
+        return row.invalid;
+    if (row.invalid && typeof row.invalid === 'object') {
+        const provider = row.providerKey ? options?.[row.providerKey] : null;
+        return row.invalid[provider] ?? row.invalid.default ?? `Enter ${fallback}`;
+    }
+    return `Enter ${fallback}`;
+}
+
+// A provider-aware "find your ID" row: a link and a short format example.
+// It changes with the provider choice, and it launches a browser only when
+// the user activates one of its buttons. Constructing the row performs no
+// I/O and never creates a Gtk.UriLauncher.
+function lookupRow(spec, providerId, ctx) {
+    const action = new Adw.ActionRow({
+        title: spec.label,
+        use_markup: false,
+        subtitle_lines: 3,
+    });
+    action.add_prefix(new Gtk.Image({icon_name: 'web-browser-symbolic'}));
+    const open = new Gtk.Button({label: 'Open', valign: Gtk.Align.CENTER, css_classes: ['flat']});
+    const docs = new Gtk.Button({valign: Gtk.Align.CENTER, css_classes: ['flat']});
+    const buttons = new Gtk.Box({spacing: 6, valign: Gtk.Align.CENTER});
+    buttons.append(open);
+    buttons.append(docs);
+    action.add_suffix(buttons);
+
+    let current = transitProvider(providerId);
+    const launch = uri => {
+        if (!uri)
+            return;
+        // Explicit activation only: no launcher exists before this call.
+        const launcher = new Gtk.UriLauncher({uri});
+        launcher.launch(action.get_root(), null, (source, result) => {
+            try {
+                source.launch_finish(result);
+            } catch (error) {
+                ctx.toast(`Could not open ${uri}: ${error.message}`);
+            }
+        });
+    };
+    open.connect('clicked', () => launch(current?.lookupUrl));
+    docs.connect('clicked', () => launch(current?.docsUrl));
+
+    const update = provider => {
+        current = transitProvider(provider);
+        if (!current) {
+            action.set_subtitle('Choose an operator to see its stop ID format and lookup page.');
+            action.update_property([Gtk.AccessibleProperty.LABEL],
+                [`${spec.label}. Choose an operator first.`]);
+            open.set_sensitive(false);
+            docs.set_visible(false);
+            return;
+        }
+        action.set_subtitle(`${current.hint} Example: ${current.example}`);
+        action.update_property([Gtk.AccessibleProperty.LABEL],
+            [`${spec.label}. ${current.hint} Example: ${current.example}`]);
+        open.set_sensitive(true);
+        open.update_property([Gtk.AccessibleProperty.LABEL],
+            [`Open ${current.label} stop lookup in your browser`]);
+        const hasDocs = current.docsUrl && current.docsUrl !== current.lookupUrl;
+        docs.set_visible(Boolean(hasDocs));
+        if (hasDocs) {
+            docs.set_label(current.docsLabel ?? 'Documentation');
+            docs.update_property([Gtk.AccessibleProperty.LABEL],
+                [`Open ${current.label} ${current.docsLabel ?? 'documentation'} in your browser`]);
+        }
+    };
+    update(providerId);
+    return {row: action, update};
+}
+
 // The type's options group, or null for types without options.
 export function optionsGroup(widget, ctx) {
     const spec = OPTION_SPEC[widget.type];
@@ -284,6 +361,12 @@ export function optionsGroup(widget, ctx) {
     const options = widget.options;
     const setOption = (key, value) => ctx.apply(ops.setOption(id, key, value));
     const result = group('Options', spec.description ?? null);
+    const lookupRows = [];
+    const updateLookups = (key, value) => {
+        for (const lookup of lookupRows)
+            if (lookup.providerKey === key)
+                lookup.update(value);
+    };
     let hostRow = null;
     for (const row of rows) {
         switch (row.kind) {
@@ -309,7 +392,8 @@ export function optionsGroup(widget, ctx) {
                             return;
                         }
                     }
-                    setOption(row.key, value);
+                    if (setOption(row.key, value) !== false)
+                        updateLookups(row.key, value);
                 });
             result.add(combo);
             break;
@@ -324,7 +408,7 @@ export function optionsGroup(widget, ctx) {
             const clean = text => (pattern ? text.trim() : text);
             result.add(entryRow(row.label, options[row.key], text => {
                 if (!valid(clean(text))) {
-                    ctx.toast(row.invalid ?? `Enter ${TEXT_PATTERNS[row.key][1]}`);
+                    ctx.toast(invalidText(row, ctx.current(id)?.options ?? options));
                     return;
                 }
                 setOption(row.key, clean(text));
@@ -495,6 +579,13 @@ export function optionsGroup(widget, ctx) {
             for (const placeRow of placeRows(widget, row, ctx))
                 result.add(placeRow);
             break;
+        case 'lookup': {
+            const providerKey = row.providerKey ?? 'provider';
+            const lookup = lookupRow(row, options[providerKey], ctx);
+            lookupRows.push({providerKey, update: lookup.update});
+            result.add(lookup.row);
+            break;
+        }
         case 'server':
             result.add(entryRow(row.label, options[row.key], text => {
                 const host = text.trim();

@@ -83,6 +83,10 @@ any other extension's settings window first (one prefs window per host).
 - [ ] City search in the Weather and Sun & Moon forms: search, pick one of
       several results, and the card updates (this is the only part that
       contacts Open-Meteo).
+- [ ] Transit departures: open its editor, type a stop, and change Operator.
+      The **Find your stop ID** example/hint and the invalid-stop message
+      follow the operator, the typed stop is not cleared, and no browser opens
+      until **Open** (or **API docs** / **Stop information**) is clicked.
 - [ ] Presets and the Appearance page. The Widgets page has no Layout group.
 - [ ] **About Widgetry** opens from the Presets group, shows the metadata
       `version-name`, and has no broken icon.

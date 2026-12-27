@@ -111,7 +111,8 @@ Forty-eight widgets, plus community plugins:
 - Next meeting: a countdown to your next calendar event, with progress while
   it runs
 - Transit departures: the next departures from an MBTA or TfL stop, or from
-  stops in many countries through Transitous
+  stops in many countries through Transitous; Settings links to each
+  operator's stop-ID lookup
 
 **System**
 
@@ -254,6 +255,17 @@ GNOME Shell.
   refresh interval, and options. Its **Appearance** group can override the
   accent color and opacity for that widget; by default it inherits the global
   Appearance settings.
+- Transit departures has a **Find your stop ID** row under the Operator and
+  Stop ID fields. It shows the selected operator's format and an example, and
+  its **Open** button opens the operator's stop lookup in your browser:
+  [MBTA stops](https://www.mbta.com/stops) (with the
+  [V3 API docs](https://www.mbta.com/developers/v3-api)),
+  [TfL StopPoint API](https://api.tfl.gov.uk/) (with
+  [station information](https://tfl.gov.uk/travel-information/stations-stops-and-piers/)),
+  or [Transitous](https://transitous.org/), where a place or stop name can be
+  looked up. Changing Operator updates the link, example, and validation hint
+  without clearing the stop you typed. Nothing is opened or requested until
+  you click a button.
 - The **Font** group overrides the typeface for one widget: choose any
   installed Pango family, or leave it on **Default**, and set the size from
   50% to 200% in 5% steps. A family that is not installed on this computer is
@@ -314,7 +326,7 @@ the online and account widgets below is read on this computer.
 | Stargazing | Open-Meteo's cloud-cover forecast; darkness and the moon are calculated locally | The chosen city's coordinates |
 | Sports Scores | ESPN's public scoreboard for the league | Which league you follow |
 | ISS & Aurora | [wheretheiss.at](https://wheretheiss.at) and NOAA's planetary Kp index | Nothing about you; distance is calculated locally |
-| Transit Departures | The MBTA or TfL API, or [Transitous](https://transitous.org) | The stop ID you entered |
+| Transit Departures | The MBTA or TfL API, or [Transitous](https://transitous.org) | The stop ID you entered. The optional Settings lookup links open the operator's website only when you click them |
 | Email | Your IMAP server, over TLS (`STATUS` only) | Your user name and password, to your server only |
 | GitHub | The GitHub notifications API | Your token, to api.github.com only |
 | Package Tracker | [Ship24](https://www.ship24.com)'s tracking API | Your API key and the tracking numbers |
