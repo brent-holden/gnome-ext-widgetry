@@ -832,8 +832,11 @@ export class Scene {
     }
 
     // Updates due entries (or all, with force) until the budget runs out.
+    // The deadline uses the same injected monotonic clock as the due check, so
+    // tests can make budget exhaustion deterministic. With the default clock
+    // this is exactly GLib.get_monotonic_time() in milliseconds.
     updateDue(nowMs = this._monotonicMs(), force = false) {
-        const deadline = GLib.get_monotonic_time() + this._budgetUs;
+        const deadline = this._monotonicMs() + this._budgetUs / 1000;
         const due = this.entries()
             .filter(entry => force ||
                 nowMs - entry.lastUpdate >= effectiveRefresh(entry.widget, this._factor) * 1000)
@@ -841,7 +844,7 @@ export class Scene {
         for (const entry of due) {
             this.update(entry);
             entry.lastUpdate = nowMs;
-            if (GLib.get_monotonic_time() >= deadline)
+            if (this._monotonicMs() >= deadline)
                 break;
         }
     }

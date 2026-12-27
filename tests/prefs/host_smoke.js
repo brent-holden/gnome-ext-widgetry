@@ -1268,10 +1268,15 @@ async function listOps(dialog, editor) {
     await respond(editor.showRemoveDialog(disk.id), 'remove');
     await landed('remove', config => !config.widgets.some(widget => widget.id === disk.id));
     const memory = editor.store.config.widgets.find(widget => widget.type === 'memory');
+    // The toggle write is synchronous, but a shared CI runner can stall the
+    // main loop past the default 200 ms latency budget (observed at 1.3 s on
+    // the v1.3.0 tag run). Keep a bounded budget that tolerates such a stall
+    // (1 s locally, 5 s with WIDGETRY_TIMING_SCALE=5) and still requires the
+    // change to reach disk.
     editor.rows.get(memory.id).toggle.set_active(false);
-    await landed('enable switch', () => onDisk(memory.id)?.enabled === false);
+    await landed('enable switch', () => onDisk(memory.id)?.enabled === false, 1000);
     editor.rows.get(memory.id).toggle.set_active(true);
-    await landed('enable switch back', () => onDisk(memory.id)?.enabled === true);
+    await landed('enable switch back', () => onDisk(memory.id)?.enabled === true, 1000);
     steps.push('list');
 }
 

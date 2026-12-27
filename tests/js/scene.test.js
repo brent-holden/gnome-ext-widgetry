@@ -524,6 +524,17 @@ function fakeStats() {
     };
 }
 
+// A monotonic clock for Scene's injected `monotonicMs`. Each read advances
+// `stepMs`, so budget expiry depends on the test, not on runner speed.
+function fakeMonotonic(stepMs) {
+    let now = 0;
+    return () => {
+        const current = now;
+        now += stepMs;
+        return current;
+    };
+}
+
 describe('stacks', () => {
     it('flows members below the leader from its corner', () => {
         const leader = {
@@ -584,7 +595,14 @@ describe('Scene', () => {
     it('builds entries, samples only what is needed and updates within the budget', async () => {
         const stats = fakeStats();
         const updated = [];
-        const scene = new Scene({stats, onUpdate: entry => updated.push(entry.widget.type)});
+        // A frozen injected clock keeps every due card inside the budget, so
+        // the all-updated path does not depend on runner speed.
+        const scene = new Scene({
+            stats,
+            onUpdate: entry => updated.push(entry.widget.type),
+            budgetUs: 4000,
+            monotonicMs: fakeMonotonic(0),
+        });
         const config = defaultConfig();
         config.widgets.push({...config.widgets[0], id: 'off', enabled: false});
         const entries = scene.setConfig(config);
@@ -596,6 +614,31 @@ describe('Scene', () => {
         await settle();
         assertEqual([...stats.lastNeeds].sort(), ['cpu', 'memory']);
         assertEqual(scene.history.get('cpu').length, 1);
+        scene.destroy();
+    });
+
+    it('stops at the update budget and finishes the rest on the next pass', () => {
+        const stats = fakeStats();
+        const updated = [];
+        // Each clock read costs 2 ms, so a 4 ms budget updates exactly two of
+        // the three starter cards; the third remains due for the next pass.
+        const scene = new Scene({
+            stats,
+            onUpdate: entry => updated.push(entry.widget.type),
+            budgetUs: 4000,
+            monotonicMs: fakeMonotonic(2),
+        });
+        const entries = scene.setConfig(defaultConfig());
+        scene.updateDue(0, true);
+        assertEqual(updated, ['clock', 'cpu']);
+        assertEqual(entries.map(entry => [entry.widget.id, entry.model !== null]), [
+            ['starter-clock', true],
+            ['starter-cpu', true],
+            ['starter-memory', false],
+        ]);
+        scene.updateDue(0);
+        assertEqual(updated, ['clock', 'cpu', 'memory']);
+        assert(entries.every(entry => entry.model && entry.height > 0));
         scene.destroy();
     });
 
