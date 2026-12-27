@@ -498,6 +498,292 @@ async function canvasStackResize(dialog, editor) {
     steps.push('stack-resize');
 }
 
+// Scale 0.75 / width 250: the dragged card must stop 4.5 px from the
+// obstacle on the final integer-margin geometry, and a stack must move as a
+// rigid group with every member keeping 4 px.
+async function canvasMinDistance(dialog, editor) {
+    const {ops} = await import(extensionDir.get_child('lib/store.js').get_uri());
+    editor.previewRow.activate();
+    await until(() => editor.canvas.widget.get_mapped() && editor.canvas.widget.get_width() > 0);
+    await sleep(100);
+    const added = [];
+    const scaleBefore = editor.store.config.appearance.scale;
+    try {
+        editor.apply(ops.setAppearance('scale', 0.75));
+        await landed('min-distance scale', config => config.appearance.scale === 0.75);
+        const cpu = editor.store.config.widgets.find(widget => widget.type === 'cpu');
+        editor.apply(ops.place(cpu.id, {
+            anchor: 'top-left', monitor: 0, x: 100, y: 100, width: 250,
+        }));
+        const obstacleId = editor.addWidget('note');
+        if (!check(obstacleId, 'min-distance: could not add the obstacle'))
+            return;
+        added.push(obstacleId);
+        editor.apply(ops.place(obstacleId, {
+            anchor: 'top-left', monitor: 0, x: 501, y: 100, width: 250,
+        }));
+        await landed('min-distance obstacle', config => {
+            const widget = config.widgets.find(item => item.id === obstacleId);
+            return widget?.x === 501 && widget.y === 100 && widget.width === 250;
+        });
+        const frame = editor.canvas.frame();
+        const card = editor.canvas.cards().find(item => item.entry.widget.id === cpu.id);
+        const obstacle = editor.canvas.cards().find(item => item.entry.widget.id === obstacleId);
+        if (!check(card && obstacle, 'min-distance: the cards are not on the canvas'))
+            return;
+        check(Math.abs(card.x - (frame.area.x + 100)) < 1e-9 &&
+            Math.abs(card.y - (frame.area.y + 100)) < 1e-9,
+        `min-distance: CPU card starts at ${card.x},${card.y}`);
+
+        const gesture = editor.canvas.gesture;
+        const startX = frame.ox + (card.x + card.width / 2) * frame.scale;
+        const startY = frame.oy + (card.y + card.height / 2) * frame.scale;
+        gesture.emit('drag-begin', startX, startY);
+        check(editor.canvas._drag?.id === cpu.id, 'min-distance: the drag did not start on the CPU');
+        const dx = (frame.area.x + 312 - card.x) * frame.scale;
+        gesture.emit('drag-update', dx, 0);
+        await sleep(50);
+
+        // Before drag-end: the in-drag card is already constrained, including
+        // the integer-margin repair.
+        const moved = editor.canvas.cards().find(item => item.entry.widget.id === cpu.id);
+        const obstacleAfter = editor.canvas.cards().find(item => item.entry.widget.id === obstacleId);
+        check(moved && Math.abs(moved.x - (frame.area.x + 309)) < 1e-9,
+            `min-distance: in-drag x is ${moved?.x}, expected ${frame.area.x + 309}`);
+        check(moved && Math.abs(moved.y - card.y) < 1e-9,
+            `min-distance: in-drag y moved to ${moved?.y}`);
+        const gap = obstacleAfter.x - (moved.x + moved.width);
+        check(Math.abs(gap - 4.5) < 1e-9,
+            `min-distance: in-drag gap is ${gap}, expected 4.5`);
+
+        gesture.emit('drag-end', dx, 0);
+        await landed('min-distance drag saved', config => {
+            const widget = config.widgets.find(item => item.id === cpu.id);
+            return widget?.anchor === 'top-left' && widget.x === 309 && widget.y === 100;
+        });
+
+        // -- Stack: two notes in a stack plus a third card below.
+        const leaderId = editor.addWidget('note');
+        const followerId = editor.addWidget('note');
+        const thirdId = editor.addWidget('note');
+        if (!check(leaderId && followerId && thirdId, 'min-distance: could not add stack cards'))
+            return;
+        added.push(leaderId, followerId, thirdId);
+        await landed('min-distance stack added', config =>
+            [leaderId, followerId, thirdId].every(id =>
+                config.widgets.some(widget => widget.id === id)), 1000);
+        editor.apply(ops.place(leaderId, {
+            stack: 'min-distance-stack', anchor: 'top-left', monitor: 0,
+            x: 100, y: 100, width: 250,
+        }));
+        editor.apply(ops.place(followerId, {
+            stack: 'min-distance-stack', anchor: 'top-left', monitor: 0,
+            x: 100, y: 100, width: 250,
+        }));
+        editor.apply(ops.place(thirdId, {
+            stack: null, anchor: 'top-left', monitor: 0, x: 100, y: 700, width: 250,
+        }));
+        const stacked = () => {
+            const cards = editor.canvas.cards();
+            const leader = cards.find(item => item.entry.widget.id === leaderId);
+            const follower = cards.find(item => item.entry.widget.id === followerId);
+            return leader?.leaderId === leaderId && follower?.leaderId === leaderId
+                ? {leader, follower} : null;
+        };
+        check(await until(() => stacked() !== null),
+            'min-distance: the note cards never formed a stack');
+        let pair = stacked();
+        if (!pair)
+            return;
+        const area = editor.canvas.frame().area;
+        const thirdTop = pair.follower.y + pair.follower.height + 100;
+        editor.apply(ops.place(thirdId, {
+            anchor: 'top-left', monitor: 0,
+            x: pair.follower.x - area.x, y: thirdTop - area.y, width: 250,
+        }));
+        check(await until(() => {
+            const third = editor.canvas.cards().find(item => item.entry.widget.id === thirdId);
+            return third && Math.abs(third.y - thirdTop) < 0.01;
+        }), 'min-distance: the third card was not placed below the follower');
+
+        let cards = editor.canvas.cards();
+        const leader = cards.find(item => item.entry.widget.id === leaderId);
+        const follower = cards.find(item => item.entry.widget.id === followerId);
+        const third = cards.find(item => item.entry.widget.id === thirdId);
+        if (!check(leader && follower && third, 'min-distance: stack cards missing'))
+            return;
+        const limit = thirdTop - 4 - (leader.height + 12) - follower.height;
+        const stackFrame = editor.canvas.frame();
+        const followerX = stackFrame.ox + (follower.x + follower.width / 2) * stackFrame.scale;
+        const followerY = stackFrame.oy + (follower.y + follower.height / 2) * stackFrame.scale;
+        gesture.emit('drag-begin', followerX, followerY);
+        check(editor.canvas._drag?.id === leaderId,
+            `min-distance: a follower drag mapped to ${editor.canvas._drag?.id}`);
+        check(editor.canvas._drag?.members?.[0]?.id === leaderId,
+            'min-distance: the leader is not first in the moving group');
+        const stackDy = (limit + 8 - leader.y) * stackFrame.scale;
+        gesture.emit('drag-update', 0, stackDy);
+        await sleep(50);
+
+        cards = editor.canvas.cards();
+        const leaderAfter = cards.find(item => item.entry.widget.id === leaderId);
+        const followerAfter = cards.find(item => item.entry.widget.id === followerId);
+        const thirdAfter = cards.find(item => item.entry.widget.id === thirdId);
+        check(leaderAfter.x === leader.x, 'min-distance: the leader moved horizontally');
+        check(followerAfter.y === leaderAfter.y + leaderAfter.height + 12,
+            `min-distance: follower ${followerAfter.y} is not below leader ` +
+            `${leaderAfter.y} + ${leaderAfter.height} + 12`);
+        const leaderGap = thirdAfter.y - (leaderAfter.y + leaderAfter.height);
+        const followerGap = thirdAfter.y - (followerAfter.y + followerAfter.height);
+        check(leaderGap >= 4,
+            `min-distance: leader gap ${leaderGap} is under 4`);
+        check(followerGap >= 4,
+            `min-distance: follower gap ${followerGap} is under 4`);
+        check(followerGap === 4,
+            `min-distance: follower gap is ${followerGap}, expected exactly 4`);
+        check(leaderAfter.y + leaderAfter.height <= thirdAfter.y,
+            'min-distance: the leader crossed the third card');
+        check(Math.abs(leaderAfter.y - (area.y + 196)) < 1e-9,
+            `min-distance: leader y is ${leaderAfter.y}, expected ${area.y + 196}`);
+        const savedY = Math.round(leaderAfter.y - area.y);
+        gesture.emit('drag-end', 0, stackDy);
+        await landed('min-distance stack saved', config => {
+            const widget = config.widgets.find(item => item.id === leaderId);
+            return widget?.anchor === 'top-left' && widget.x === 100 && widget.y === savedY;
+        });
+        check(savedY === 196, `min-distance: saved leader y is ${savedY}, expected 196`);
+
+        // Mid-drag height change: the follower grows, the next drag update
+        // must refresh the constraint geometry and keep the clearance.
+        const oldHeight = editor.scene.entry(followerId).height;
+        editor.apply(ops.setOption(followerId, 'text',
+            'Minimum distance with a taller follower that wraps onto more lines.'));
+        check(await until(() => editor.scene.entry(followerId)?.height > oldHeight),
+            'min-distance: the follower did not grow');
+        cards = editor.canvas.cards();
+        const grownLeaderCard = cards.find(item => item.entry.widget.id === leaderId);
+        const grownFollowerCard = cards.find(item => item.entry.widget.id === followerId);
+        const restartFrame = editor.canvas.frame();
+        const restartX = restartFrame.ox +
+            (grownFollowerCard.x + grownFollowerCard.width / 2) * restartFrame.scale;
+        const restartY = restartFrame.oy +
+            (grownFollowerCard.y + grownFollowerCard.height / 2) * restartFrame.scale;
+        gesture.emit('drag-begin', restartX, restartY);
+        check(editor.canvas._drag?.id === leaderId,
+            'min-distance: could not restart the stack drag');
+        const grownDy = (limit + 8 - grownLeaderCard.y) * restartFrame.scale;
+        gesture.emit('drag-update', 0, grownDy);
+        await sleep(50);
+        const refreshed = editor.canvas._drag?.members?.find(member => member.id === followerId);
+        const liveHeight = editor.scene.entry(followerId).height * 0.75;
+        check(refreshed && Math.abs(refreshed.height - liveHeight) < 1e-9,
+            `min-distance: member height ${refreshed?.height} did not follow ${liveHeight}`);
+        cards = editor.canvas.cards();
+        const grownLeader = cards.find(item => item.entry.widget.id === leaderId);
+        const grownFollower = cards.find(item => item.entry.widget.id === followerId);
+        const grownThird = cards.find(item => item.entry.widget.id === thirdId);
+        const grownGap = grownThird.y - (grownFollower.y + grownFollower.height);
+        check(grownGap >= 4,
+            `min-distance: grown follower gap ${grownGap} is under 4`);
+        check(grownLeader.y < leaderAfter.y,
+            'min-distance: the taller follower did not push the leader up');
+        const grownSavedY = Math.round(grownLeader.y - area.y);
+        gesture.emit('drag-end', 0, grownDy);
+        await landed('min-distance grown stack saved', config => {
+            const widget = config.widgets.find(item => item.id === leaderId);
+            return widget?.anchor === 'top-left' && widget.x === 100 && widget.y === grownSavedY;
+        });
+    } finally {
+        for (const id of added) {
+            const widget = editor.store.config.widgets.find(item => item.id === id);
+            if (widget?.stack)
+                editor.apply(ops.place(id, {stack: null}));
+        }
+        for (const id of added)
+            editor.removeWidget(id);
+        await landed('min-distance widgets removed', config =>
+            added.every(id => !config.widgets.some(widget => widget.id === id)), 1000);
+        editor.apply(ops.setAppearance('scale', scaleBefore));
+        await landed('min-distance scale restored', config =>
+            config.appearance.scale === scaleBefore);
+        dialog.pop_subpage();
+        await sleep(50);
+        steps.push('min-distance');
+    }
+}
+
+// Finding 3: a stack renders on its leader's monitor, so selecting a follower
+// whose stored monitor differs must show the leader's monitor, not an empty
+// canvas on the stored one.
+async function canvasMixedMonitorStack(dialog, editor) {
+    const {ops} = await import(extensionDir.get_child('lib/store.js').get_uri());
+    editor.previewRow.activate();
+    await until(() => editor.canvas.widget.get_mapped() && editor.canvas.widget.get_width() > 0);
+    await sleep(100);
+    const fakeMonitors = [
+        {x: 0, y: 0, width: 1920, height: 1080},
+        {x: 1920, y: 0, width: 1920, height: 1080},
+    ];
+    const added = [];
+    const mainCtx = editor.canvas._ctx;
+    const originalMonitors = mainCtx.monitors;
+    const originalCanvas = editor._canvas;
+    try {
+        const leaderId = editor.addWidget('note');
+        const followerId = editor.addWidget('note');
+        if (!check(leaderId && followerId, 'mixed-monitor: could not add the stack'))
+            return;
+        added.push(leaderId, followerId);
+        editor.apply(ops.place(leaderId, {
+            stack: 'mixed-monitor-stack', anchor: 'top-left', monitor: 0,
+            x: 100, y: 100, width: 250,
+        }));
+        editor.apply(ops.place(followerId, {
+            stack: 'mixed-monitor-stack', anchor: 'top-left', monitor: 1,
+            x: 400, y: 400, width: 250,
+        }));
+        await landed('mixed-monitor stack saved', config => {
+            const leader = config.widgets.find(item => item.id === leaderId);
+            const follower = config.widgets.find(item => item.id === followerId);
+            return leader?.stack === 'mixed-monitor-stack' &&
+                follower?.stack === 'mixed-monitor-stack';
+        });
+        mainCtx.monitors = () => fakeMonitors;
+        editor._canvas = function (minHeight) {
+            const canvas = originalCanvas.call(this, minHeight);
+            canvas._ctx.monitors = () => fakeMonitors;
+            return canvas;
+        };
+        editor.canvas.monitorIndex = 0;
+        editor.canvas.select(followerId);
+        check(editor.canvas.monitorIndex === 0,
+            `mixed-monitor: selecting the follower switched to monitor ${editor.canvas.monitorIndex}`);
+        check(editor.canvas.cards().some(card => card.entry.widget.id === followerId),
+            'mixed-monitor: the follower disappeared from the main canvas');
+
+        const page = editor.openEditor(followerId);
+        await until(() => page.get_mapped());
+        check(editor.editing.canvas.monitorIndex === 0,
+            `mixed-monitor: the reduced canvas switched to monitor ${editor.editing.canvas.monitorIndex}`);
+        check(editor.editing.canvas.cards().some(card => card.entry.widget.id === followerId),
+            'mixed-monitor: the follower disappeared from the reduced canvas');
+        dialog.pop_subpage();
+        await until(() => !page.get_mapped());
+    } finally {
+        editor._canvas = originalCanvas;
+        mainCtx.monitors = originalMonitors;
+        for (const id of added)
+            editor.apply(ops.place(id, {stack: null}));
+        for (const id of added)
+            editor.removeWidget(id);
+        await landed('mixed-monitor widgets removed', config =>
+            added.every(id => !config.widgets.some(widget => widget.id === id)), 1000);
+        dialog.pop_subpage();
+        await sleep(50);
+        steps.push('mixed-monitor-stack');
+    }
+}
+
 // The extension sends desktop drops to the open Settings window over D-Bus.
 async function desktopPlacement(editor) {
     const clock = editor.store.config.widgets.find(widget => widget.type === 'clock');
@@ -1172,6 +1458,8 @@ async function main() {
             await canvasDrag(dialog, editor);
             await canvasResize(dialog, editor);
             await canvasStackResize(dialog, editor);
+            await canvasMinDistance(dialog, editor);
+            await canvasMixedMonitorStack(dialog, editor);
             await desktopPlacement(editor);
             await editorForms(dialog, editor);
             await fontOverrides(dialog, editor);

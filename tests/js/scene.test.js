@@ -11,8 +11,9 @@ import {
     drawCard, fontFor, History, measure, palette, paletteFor,
 } from '../../gnome-extension/lib/render.js';
 import {
-    Scene, cardOrigin, gravitySnap, marginsFor, nearestAnchor, nextOpenPosition, placeCard,
-    stackPlacements,
+    MIN_WIDGET_GAP, Scene, cardOrigin, clearMargins, gravitySnap, keepApart,
+    keepApartGroup, marginsFor, nearestAnchor, nextOpenPosition, placeCard,
+    stackPlacements, stackRects,
 } from '../../gnome-extension/lib/scene.js';
 import {
     StatsProvider, emptySnapshot, formatDuration, formatRate,
@@ -57,6 +58,190 @@ describe('placement (ported from test_render.py)', () => {
         entries.push({widget: {...second, y: 144}, model: {}, height: 80});
         const third = {id: 'c', anchor: 'top-left', x: 32, y: 32, width: 250, monitor: 0, enabled: true};
         assertEqual(nextOpenPosition(third, 60, entries, AREA, 1), {x: 32, y: 236});
+    });
+});
+
+describe('minimum drag gap', () => {
+    const obstacle = [100, 200, 250, 150];
+
+    it('is 4 monitor pixels', () => {
+        assertEqual(MIN_WIDGET_GAP, 4);
+    });
+
+    it('projects a straight-on drag to the nearest legal origin', () => {
+        assertEqual(keepApart(0, 200, 250, 150, [obstacle], AREA), [-154, 200]);
+        assertEqual(keepApart(300, 200, 250, 150, [obstacle], AREA), [354, 200]);
+        assertEqual(keepApart(225, 50, 250, 150, [obstacle], AREA), [225, 46]);
+        assertEqual(keepApart(225, 350, 250, 150, [obstacle], AREA), [225, 354]);
+    });
+
+    it('discards candidates inside another obstacle', () => {
+        assertEqual(
+            keepApart(300, 200, 250, 150, [obstacle, [400, 200, 100, 150]], AREA),
+            [300, 46]);
+    });
+
+    it('leaves an already clear drag point unchanged', () => {
+        assertEqual(keepApart(0, 0, 250, 150, [obstacle], AREA), [0, 0]);
+    });
+
+    it('allows exactly 4 px of clearance', () => {
+        assertEqual(
+            keepApart(309.5, 400, 187.5, 112.5, [[501, 400, 100, 100]], AREA),
+            [309.5, 400]);
+    });
+
+    it('constrains the whole moving stack, not just its leader', () => {
+        const members = [
+            {dx: 0, dy: 0, width: 250, height: 100},
+            {dx: 0, dy: 112, width: 250, height: 80},
+        ];
+        // The leader alone could stay at y=196; the follower would then end at
+        // y=308 and overlap the third card. The group stops at y=104, putting
+        // the follower bottom at 296, exactly 4 px above the obstacle.
+        assertEqual(keepApartGroup(0, 196, members, [[0, 300, 250, 100]]), [0, 104]);
+    });
+
+    it('repairs fractional-scale rounding to a 4.5 px drawn gap', () => {
+        const cardW = 250 * 0.75;
+        const cardH = 150 * 0.75;
+        const cases = [
+            {
+                anchor: 'top-left', target: [309.5, 400], obstacle: [501, 400, 100, 100],
+                base: [310, 368], repaired: [309, 368], axis: 'x',
+            },
+            {
+                anchor: 'top-right', target: [205, 400], obstacle: [100, 400, 101, 100],
+                base: [1528, 368], repaired: [1527, 368], axis: 'x',
+            },
+            {
+                anchor: 'bottom-left', target: [500, 504], obstacle: [501, 400, 100, 100],
+                base: [500, 464], repaired: [500, 463], axis: 'y',
+            },
+            {
+                anchor: 'bottom-right', target: [205.5, 504], obstacle: [100, 400, 101, 100],
+                base: [1527, 464], repaired: [1527, 463], axis: 'y',
+            },
+        ];
+        const rectsFor = (anchor, mx, my) => {
+            const [x, y] = cardOrigin({anchor, x: mx, y: my}, cardW, cardH, AREA);
+            return [{x, y, width: cardW, height: cardH}];
+        };
+        const axisGap = (x, y, [ox, oy, ow, oh], axis) => axis === 'x'
+            ? Math.max(ox - (x + cardW), x - (ox + ow))
+            : Math.max(oy - (y + cardH), y - (oy + oh));
+
+        for (const {anchor, target, obstacle: other, base, repaired, axis} of cases) {
+            const [tx, ty] = target;
+            const baseMargins = marginsFor(anchor, tx, ty, cardW, cardH, AREA);
+            assertEqual(baseMargins, base, `${anchor} base`);
+            const [bx, by] = cardOrigin(
+                {anchor, x: baseMargins[0], y: baseMargins[1]}, cardW, cardH, AREA);
+            assertEqual(axisGap(bx, by, other, axis), 3.5, `${anchor} rounded gap`);
+
+            const margins = clearMargins(
+                anchor, tx, ty, cardW, cardH, AREA, rectsFor, [other]);
+            assertEqual(margins, repaired, `${anchor} repaired`);
+            const [x, y] = cardOrigin(
+                {anchor, x: margins[0], y: margins[1]}, cardW, cardH, AREA);
+            assertEqual(axisGap(x, y, other, axis), 4.5, `${anchor} repaired gap`);
+        }
+    });
+
+    it('returns a clear integer base unchanged', () => {
+        const cardW = 250 * 0.75;
+        const cardH = 150 * 0.75;
+        const rectsFor = (anchor, mx, my) => {
+            const [x, y] = cardOrigin({anchor, x: mx, y: my}, cardW, cardH, AREA);
+            return [{x, y, width: cardW, height: cardH}];
+        };
+        const base = marginsFor('top-left', 300, 400, cardW, cardH, AREA);
+        assertEqual(base, [300, 368]);
+        assertEqual(
+            clearMargins('top-left', 300, 400, cardW, cardH, AREA, rectsFor,
+                [[501, 400, 100, 100]]),
+            base);
+    });
+
+    // Review finding 1: preservation must only rank standard-clear candidates.
+    // The continuous target is exactly 4 px from both obstacles, but rounding
+    // the base margins leaves 3.75 px to A. Candidate [1155,336] is legal
+    // (4.75 px from A, 178.25 px vertically from B), so it must win even though
+    // it does not preserve B's horizontal axis.
+    it('returns a legal integer candidate when preservation is impossible', () => {
+        const cardW = 187.5;
+        const cardH = 135.75;
+        const obstacles = [
+            [513, 248.75, 59.75, 273.25],
+            [768.25, 126.25, 325.75, 63.5],
+        ];
+        const target = [576.75, 367.75];
+        const rectsFor = (anchor, mx, my) => {
+            const [x, y] = cardOrigin({anchor, x: mx, y: my}, cardW, cardH, AREA);
+            return [{x, y, width: cardW, height: cardH}];
+        };
+        assertEqual(
+            marginsFor('top-right', target[0], target[1], cardW, cardH, AREA),
+            [1156, 336]);
+        const margins = clearMargins(
+            'top-right', target[0], target[1], cardW, cardH, AREA, rectsFor, obstacles);
+        assertEqual(margins, [1155, 336]);
+
+        const [x, y] = cardOrigin(
+            {anchor: 'top-right', x: margins[0], y: margins[1]}, cardW, cardH, AREA);
+        assertEqual([x, y], [577.5, 368]);
+        const clearance = ([ox, oy, ow, oh]) => [
+            Math.max(ox - (x + cardW), x - (ox + ow)),
+            Math.max(oy - (y + cardH), y - (oy + oh)),
+        ];
+        assertEqual(clearance(obstacles[0]), [4.75, -154]);
+        assertEqual(clearance(obstacles[1]), [3.25, 178.25]);
+    });
+});
+
+describe('stack geometry', () => {
+    it('matches stackPlacements for every anchor', () => {
+        for (const anchor of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) {
+            const leader = {
+                id: 'a', stack: 's', anchor, x: 32, y: 40, width: 250, monitor: 0,
+            };
+            const entries = [
+                {widget: leader, model: {}, height: 100},
+                {widget: {...leader, id: 'b'}, model: {}, height: 80},
+            ];
+            const placements = stackPlacements(entries, () => AREA, 1);
+            const [leaderX, leaderY] = cardOrigin(leader, 250, 100, AREA);
+            const rects = stackRects(
+                anchor, leaderX, leaderY, 250, 100,
+                [{id: 'a', height: 100}, {id: 'b', height: 80}], 12);
+            assertEqual(rects.map(rect => rect.id), ['a', 'b'], anchor);
+            for (const rect of rects) {
+                const placement = placements.get(rect.id);
+                assertEqual(
+                    {x: placement.x, y: placement.y, width: placement.width, height: placement.height},
+                    {x: rect.x, y: rect.y, width: rect.width, height: rect.height},
+                    `${anchor} ${rect.id}`);
+            }
+        }
+    });
+
+    it('flows members away from the anchor corner', () => {
+        assertEqual(
+            stackRects('top-left', 10, 20, 250, 100, [
+                {id: 'a', height: 100}, {id: 'b', height: 80},
+            ], 12),
+            [
+                {id: 'a', x: 10, y: 20, width: 250, height: 100},
+                {id: 'b', x: 10, y: 132, width: 250, height: 80},
+            ]);
+        assertEqual(
+            stackRects('bottom-right', 10, 500, 250, 100, [
+                {id: 'a', height: 100}, {id: 'b', height: 80},
+            ], 12),
+            [
+                {id: 'a', x: 10, y: 500, width: 250, height: 100},
+                {id: 'b', x: 10, y: 408, width: 250, height: 80},
+            ]);
     });
 });
 

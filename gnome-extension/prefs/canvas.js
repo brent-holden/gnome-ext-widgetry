@@ -9,7 +9,8 @@ import Gtk from 'gi://Gtk?version=4.0';
 
 import {drawCard, drawResizeHandles, resizeHandleAt, rounded, zoomFor} from '../lib/render.js';
 import {
-    cardOrigin, gravitySnap, marginsFor, nearestAnchor, placeCard, resizeWidget, stackPlacements,
+    MIN_WIDGET_GAP, cardOrigin, clearMargins, gravitySnap, keepApartGroup, nearestAnchor,
+    placeCard, resizeWidget, stackPlacements, stackRects,
 } from '../lib/scene.js';
 import {workAreaFor} from '../lib/workarea.js';
 import {roundHalfEven} from '../lib/stats.js';
@@ -101,8 +102,14 @@ export class DesktopCanvas {
     select(id) {
         this.selectedId = id;
         const entry = id ? this._ctx.scene.entry(id) : null;
-        if (entry)
-            this.monitorIndex = this._monitorFor(entry.widget);
+        if (entry) {
+            // A stack renders on its leader's monitor, not the monitor stored
+            // on each member. Select the monitor the card is actually drawn
+            // on, matching cards().
+            const stacked = this._stacks().get(entry.widget.id);
+            this.monitorIndex = this._monitorFor(
+                stacked ? stacked.monitor : entry.widget.monitor);
+        }
         this.queueDraw();
     }
 
@@ -110,8 +117,16 @@ export class DesktopCanvas {
         return this._ctx.monitors();
     }
 
-    _monitorFor(widget) {
-        return Math.min(widget.monitor, this._monitors().length - 1);
+    _monitorFor(monitor) {
+        return Math.min(monitor, this._monitors().length - 1);
+    }
+
+    // Stack layout for the current scene, using the same frame area cards()
+    // draws with. Shared so selection and rendering agree on the monitor a
+    // stacked card is rendered on.
+    _stacks(frame = this.frame()) {
+        return stackPlacements(
+            this._ctx.scene.entries(), () => frame.area, this._ctx.scale());
     }
 
     // The monitor frame inside the widget: {ox, oy, scale, monitor, area}.
@@ -131,11 +146,15 @@ export class DesktopCanvas {
     cards(frame = this.frame()) {
         const appScale = this._ctx.scale();
         const cards = [];
-        const stacks = stackPlacements(this._ctx.scene.entries(), () => frame.area, appScale);
+        const stacks = this._stacks(frame);
+        const shown = Math.min(this.monitorIndex, this._monitors().length - 1);
         for (const entry of this._ctx.scene.entries()) {
-            if (!entry.model || this._monitorFor(entry.widget) !== Math.min(this.monitorIndex, this._monitors().length - 1))
-                continue;
             const stacked = stacks.get(entry.widget.id);
+            // A stack renders on its leader's monitor, not on the monitor
+            // stored on each member.
+            const rendered = stacked ? stacked.monitor : entry.widget.monitor;
+            if (!entry.model || Math.min(rendered, this._monitors().length - 1) !== shown)
+                continue;
             if (stacked) {
                 cards.push({
                     entry, x: stacked.x, y: stacked.y,
@@ -201,34 +220,95 @@ hitTest(px, py) {
                 return;
             }
         }
-        const id = this.hitTest(x, y);
+        let id = this.hitTest(x, y);
         if (!id) {
             this._drag = null;
             return;
         }
-        const card = this.cards().find(item => item.entry.widget.id === id);
+        const allCards = this.cards();
+        let card = allCards.find(item => item.entry.widget.id === id);
+        // Dragging any member moves the whole stack by its leader, matching
+        // the desktop. The leader owns the anchor/x/y that gets saved.
+        if (card?.leaderId && card.leaderId !== id) {
+            const leader = allCards.find(item => item.entry.widget.id === card.leaderId);
+            if (leader) {
+                id = leader.entry.widget.id;
+                card = leader;
+            }
+        }
+        const stackCards = allCards.filter(item => item.leaderId === id);
+        const members = [
+            ...stackCards.filter(item => item.entry.widget.id === id),
+            ...stackCards.filter(item => item.entry.widget.id !== id),
+        ].map(item => ({id: item.entry.widget.id, height: item.height}));
+        if (!members.length)
+            members.push({id, height: card.height});
         this._drag = {
             id, x: card.x, y: card.y, width: card.width, height: card.height,
-            anchor: card.entry.widget.anchor, moved: false,
+            anchor: card.entry.widget.anchor, members, moved: false,
         };
         this.select(id);
         this._ctx.onSelect?.(id);
     }
 
+    // Live cards can change height during a drag (for example when wrapping
+    // content changes). Keep the moving group's constraint geometry in step
+    // with the heights cards() currently draws, not the drag-start snapshot.
+    _refreshDragMembers() {
+        const drag = this._drag;
+        if (!drag)
+            return;
+        const appScale = this._ctx.scale();
+        for (const member of drag.members) {
+            const entry = this._ctx.scene.entry(member.id);
+            if (entry && entry.height > 0)
+                member.height = entry.height * appScale;
+        }
+        const leader = this._ctx.scene.entry(drag.id);
+        if (leader && leader.height > 0)
+            drag.height = leader.height * appScale;
+    }
+
     // Where the card lands for a drag offset (widget pixels), like canvas.py
-    // move_by: snapped to the 4 px grid first, then clamped on screen.
-    // Returns the card origin in monitor pixels.
-    originFor(dx, dy) {
+    // move_by: snapped to the 4 px grid first, then clamped on screen,
+    // gravity-aligned, and finally kept MIN_WIDGET_GAP from other cards.
+    // Returns the card origin in monitor pixels. `anchor` lets a release
+    // re-anchor constrain the stack in its new orientation.
+    originFor(dx, dy, anchor = this._drag.anchor) {
+        this._refreshDragMembers();
         const {area, scale} = this.frame();
         const drag = this._drag;
         let x = roundHalfEven((drag.x + dx / scale) / SNAP) * SNAP;
         let y = roundHalfEven((drag.y + dy / scale) / SNAP) * SNAP;
         x = Math.min(Math.max(x, area.x), area.x + area.width - drag.width);
         y = Math.min(Math.max(y, area.y), area.y + area.height - drag.height);
+        const others = this._gravityRects();
         const [snappedX, snappedY, guides] = gravitySnap(
-            x, y, drag.width, drag.height, this._gravityRects(), area);
+            x, y, drag.width, drag.height, others, area);
         this._guides = guides;
-        return [snappedX, snappedY];
+        const members = stackRects(
+            anchor, 0, 0, drag.width, drag.height, drag.members, 12)
+            .map(rect => ({dx: rect.x, dy: rect.y, width: rect.width, height: rect.height}));
+        const bounds = {
+            x: area.x, y: area.y,
+            width: Math.max(0, area.width - drag.width),
+            height: Math.max(0, area.height - drag.height),
+        };
+        return keepApartGroup(snappedX, snappedY, members, others, MIN_WIDGET_GAP, bounds);
+    }
+
+    // The moving group's rendered rects for integer margins, using the same
+    // cardOrigin/stackRects geometry cards() draws.
+    _dragRects(anchor, marginX, marginY) {
+        const drag = this._drag;
+        if (!drag)
+            return [];
+        const {area} = this.frame();
+        const [leaderX, leaderY] = cardOrigin(
+            {anchor, x: marginX, y: marginY}, drag.width, drag.height, area);
+        return stackRects(
+            anchor, leaderX, leaderY, drag.width, drag.height, drag.members, 12)
+            .map(rect => ({x: rect.x, y: rect.y, width: rect.width, height: rect.height}));
     }
 
     // Other cards' rendered rects, for alignment gravity. Stack members move
@@ -247,12 +327,18 @@ hitTest(px, py) {
 
     // The placement for an origin: margins from `anchor` (the widget's own
     // while dragging), or from the nearest corner when `reanchor` (release).
+    // The final integer margins are repaired so rounding cannot leave a
+    // sub-4 px gap.
     placementFor(dx, dy, reanchor = false) {
         const {area} = this.frame();
         const drag = this._drag;
-        const [x, y] = this.originFor(dx, dy);
+        let [x, y] = this.originFor(dx, dy);
         const anchor = reanchor ? nearestAnchor(x, y, drag.width, drag.height, area) : drag.anchor;
-        const [marginX, marginY] = marginsFor(anchor, x, y, drag.width, drag.height, area);
+        if (anchor !== drag.anchor)
+            [x, y] = this.originFor(dx, dy, anchor);
+        const [marginX, marginY] = clearMargins(
+            anchor, x, y, drag.width, drag.height, area,
+            (a, mx, my) => this._dragRects(a, mx, my), this._gravityRects(), MIN_WIDGET_GAP);
         return {anchor, x: marginX, y: marginY};
     }
 

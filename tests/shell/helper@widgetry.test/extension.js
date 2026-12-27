@@ -371,6 +371,7 @@ async function run() {
     await extraCoverage();
     await overviewVisibility();
     await dualMonitorPlacement();
+    await minDistanceCoverage();
     configStamp = fileStamp(configPath); // the helper's last write
 
     if (GLib.getenv('HELPER_PREFS') === '1')
@@ -440,14 +441,16 @@ async function desktopDrag() {
         shell._moveDrag(10000, 10000);
         shell._finishDrag(10000, 10000);
 
+        // h-added now sits in the bottom-right corner, so the move stops 4 px
+        // above it instead of landing at (0,0).
         const landed = await until(() => {
             const widget = readConfig()?.widgets?.find(item => item.id === 'h-note');
-            return widget?.anchor === 'bottom-right' && widget.x === 0 && widget.y === 0;
+            return widget?.anchor === 'bottom-right' && widget.x === 0 && widget.y === 124;
         }, 3000);
         check(landed, 'the desktop drop did not reach the configurator');
         await sleep(300);
         const after = entries().find(entry => entry.widget.id === 'h-note');
-        check(after?.widget.anchor === 'bottom-right' && after.widget.x === 0 && after.widget.y === 0,
+        check(after?.widget.anchor === 'bottom-right' && after.widget.x === 0 && after.widget.y === 124,
             'the desktop actor did not follow the saved drop');
         steps.push('desktop-drag');
         // Resize handles: the right edge follows the pointer and the
@@ -1143,6 +1146,306 @@ async function dualMonitorPlacement() {
             entries().every(entry => entry.model), 10000);
         await settled();
     }
+}
+
+// -- Minimum drag distance -------------------------------------------------
+// The moving card's drawn rect: actor position plus the shadow margin, with
+// the card body size (stack members use the leader's width and their own
+// laid-out height). This is the geometry the 4 px rule must hold on.
+function drawnRect(entry) {
+    const shell = desktop();
+    const scale = shell._config.appearance.scale;
+    const margin = 14 * scale;
+    const stacked = shell._stackPlacements.get(entry.widget.id);
+    const [ax, ay] = entry.actor.get_position();
+    return {
+        x: ax + margin,
+        y: ay + margin,
+        width: stacked ? stacked.width : entry.widget.width * scale,
+        height: stacked ? stacked.height : entry.height * scale,
+    };
+}
+
+function clearance(a, b) {
+    const dx = Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width));
+    const dy = Math.max(b.y - (a.y + a.height), a.y - (b.y + b.height));
+    return {dx, dy, clear: dx >= 4 || dy >= 4};
+}
+
+async function loadMinDistanceFixture(path) {
+    const [, bytes] = GLib.file_get_contents(path);
+    const config = JSON.parse(new TextDecoder().decode(bytes));
+    writeFile(configPath, JSON.stringify(config));
+    const ids = config.widgets.map(widget => widget.id).sort().join(',');
+    const loaded = await until(() => entries().length === config.widgets.length &&
+        entries().map(entry => entry.widget.id).sort().join(',') === ids &&
+        entries().every(entry => entry.model), 10000);
+    check(loaded, `min-distance: config did not load (${entries().length} widgets)`);
+    await settled();
+    return config;
+}
+
+async function restoreMainConfig(original) {
+    writeFile(configPath, JSON.stringify(original));
+    const ids = original.widgets.map(widget => widget.id).sort().join(',');
+    const restored = await until(() => entries().length === original.widgets.length &&
+        entries().map(entry => entry.widget.id).sort().join(',') === ids &&
+        entries().every(entry => entry.model), 10000);
+    check(restored, 'min-distance: the main config did not return');
+    await settled();
+}
+
+// Scale 0.75 / width 250: the continuous drag is stopped at x=309.5, and the
+// final integer margins must put the drawn card 4.5 px from the obstacle.
+async function minDistanceSingleCard() {
+    const path = GLib.getenv('HELPER_MIN_DISTANCE_CONFIG');
+    if (!check(Boolean(path), 'min-distance: no single-card config path'))
+        return;
+    const original = readConfig();
+    const fake = new FakeConfigurator();
+    try {
+        await loadMinDistanceFixture(path);
+        check(await until(() => desktop()?._editMode === true, 3000),
+            'min-distance: the configurator did not enable edit mode');
+        const shell = desktop();
+        const drag = entries().find(entry => entry.widget.id === 'm-drag');
+        const obstacle = entries().find(entry => entry.widget.id === 'm-obstacle');
+        if (!check(Boolean(drag && obstacle), 'min-distance: fixtures missing'))
+            return;
+        check(shell._beginDrag(drag, 100, 100), 'min-distance: could not start the drag');
+        const dx = shell._drag.area.x + 312 - shell._drag.cardX;
+        shell._moveDrag(100 + dx, 100);
+
+        // Before release: the continuous constraint and the integer repair.
+        check(drag.widget.x === 309,
+            `min-distance: in-drag x is ${drag.widget.x}, expected 309`);
+        check(drag.widget.y === 100,
+            `min-distance: in-drag y is ${drag.widget.y}, expected 100`);
+        const dragRect = drawnRect(drag);
+        const obstacleRect = drawnRect(obstacle);
+        const gap = obstacleRect.x - (dragRect.x + dragRect.width);
+        check(Math.abs(gap - 4.5) < 1e-9,
+            `min-distance: drawn gap is ${gap}, expected 4.5`);
+
+        shell._finishDrag(100 + dx, 100);
+        const saved = await until(() => {
+            const widget = readConfig()?.widgets?.find(item => item.id === 'm-drag');
+            return widget?.anchor === 'top-left' && widget.x === 309 && widget.y === 100;
+        }, 3000);
+        check(saved, 'min-distance: the constrained drop was not saved');
+        const after = entries().find(entry => entry.widget.id === 'm-drag');
+        check(after?.widget.anchor === 'top-left' && after.widget.x === 309 && after.widget.y === 100,
+            'min-distance: the actor did not follow the saved drop');
+    } finally {
+        fake.destroy();
+        await restoreMainConfig(original);
+    }
+}
+
+// A stack moves as a rigid group; every member, not just the leader, must
+// keep 4 px from the third card. The drag starts on the follower and must map
+// to the leader.
+async function minDistanceStack() {
+    const path = GLib.getenv('HELPER_MIN_DISTANCE_STACK_CONFIG');
+    if (!check(Boolean(path), 'min-distance: no stack config path'))
+        return;
+    const original = readConfig();
+    const fake = new FakeConfigurator();
+    try {
+        const fixture = await loadMinDistanceFixture(path);
+        let shell = desktop();
+        let area = Main.layoutManager.getWorkAreaForMonitor(0);
+        const followerPlace = shell._stackPlacements.get('m-follow');
+        if (!check(Boolean(followerPlace), 'min-distance stack: no follower placement'))
+            return;
+        // Put the third card 100 px below the follower, then reload so the
+        // test geometry is exactly what the Shell draws.
+        const thirdTop = followerPlace.y + followerPlace.height + 100;
+        const thirdConfig = fixture.widgets.find(widget => widget.id === 'm-third');
+        thirdConfig.anchor = 'top-left';
+        thirdConfig.x = followerPlace.x - area.x;
+        thirdConfig.y = thirdTop - area.y;
+        writeFile(configPath, JSON.stringify(fixture));
+        check(await until(() => {
+            const third = entries().find(entry => entry.widget.id === 'm-third');
+            if (!third?.monitor)
+                return false;
+            return Math.abs((third.monitor.y + third.cardY) - thirdTop) <= 1;
+        }, 10000), 'min-distance stack: the third card was not placed');
+        await settled();
+
+        shell = desktop();
+        area = Main.layoutManager.getWorkAreaForMonitor(0);
+        const leader = entries().find(entry => entry.widget.id === 'm-lead');
+        const follower = entries().find(entry => entry.widget.id === 'm-follow');
+        const third = entries().find(entry => entry.widget.id === 'm-third');
+        if (!check(Boolean(leader && follower && third), 'min-distance stack: fixtures missing'))
+            return;
+        const leaderPlace = shell._stackPlacements.get('m-lead');
+        const followPlace = shell._stackPlacements.get('m-follow');
+        check(await until(() => shell._editMode === true, 3000),
+            'min-distance stack: the configurator did not enable edit mode');
+
+        check(shell._beginDrag(follower, 100, 100), 'min-distance stack: could not start on the follower');
+        check(shell._drag?.entry.widget.id === 'm-lead',
+            `min-distance stack: the drag mapped to ${shell._drag?.entry.widget.id}`);
+        const limit = thirdTop - 4 - (leaderPlace.height + 12) - followPlace.height;
+        const dy = limit + 8 - shell._drag.cardY;
+        shell._moveDrag(100, 100 + dy);
+
+        check(leader.widget.x === 100,
+            `min-distance stack: leader x moved to ${leader.widget.x}`);
+        const movedLeader = shell._stackPlacements.get('m-lead');
+        const movedFollower = shell._stackPlacements.get('m-follow');
+        check(movedFollower.y === movedLeader.y + movedLeader.height + 12,
+            `min-distance stack: follower ${movedFollower.y} is not below leader ` +
+            `${movedLeader.y} + ${movedLeader.height} + 12`);
+        const leaderRect = drawnRect(leader);
+        const followerRect = drawnRect(follower);
+        const thirdRect = drawnRect(third);
+        const leaderClear = clearance(leaderRect, thirdRect);
+        const followerClear = clearance(followerRect, thirdRect);
+        check(leaderClear.clear,
+            `min-distance stack: leader clearance ${JSON.stringify(leaderClear)}`);
+        check(followerClear.clear,
+            `min-distance stack: follower clearance ${JSON.stringify(followerClear)}`);
+        check(followerClear.dy >= 4,
+            `min-distance stack: follower vertical gap ${followerClear.dy} is under 4`);
+        check(followerClear.dy === 4,
+            `min-distance stack: follower gap is ${followerClear.dy}, expected exactly 4`);
+        check(leaderClear.dy === 88,
+            `min-distance stack: leader gap is ${leaderClear.dy}, expected 88`);
+        check(leaderRect.y + leaderRect.height <= thirdRect.y,
+            'min-distance stack: the leader crossed the third card');
+        const inDrag = {anchor: leader.widget.anchor, x: leader.widget.x, y: leader.widget.y};
+        check(inDrag.anchor === 'top-left' && inDrag.x === 100 && inDrag.y === 196,
+            `min-distance stack: in-drag leader is ${JSON.stringify(inDrag)}, ` +
+            'expected top-left (100,196)');
+
+        // Mid-drag height change: the constraint must use the live height the
+        // next layout draws, not the drag-start snapshot.
+        const oldHeight = follower.height;
+        follower.widget.options = {
+            ...follower.widget.options,
+            text: 'Minimum distance with a taller follower that wraps onto more lines.',
+        };
+        shell._scene.update(follower);
+        check(follower.height > oldHeight,
+            `min-distance stack: follower height did not grow (${oldHeight} -> ${follower.height})`);
+        shell._moveDrag(100, 100 + dy);
+        const refreshed = shell._drag.members.find(member => member.id === 'm-follow');
+        check(Math.abs(refreshed.height - follower.height * shell._drag.scale) < 1e-9,
+            `min-distance stack: member height ${refreshed.height} did not follow live ` +
+            `height ${follower.height * shell._drag.scale}`);
+        const grownFollowerRect = drawnRect(follower);
+        const grownClear = clearance(grownFollowerRect, drawnRect(third));
+        check(grownClear.clear,
+            `min-distance stack: grown follower clearance ${JSON.stringify(grownClear)}`);
+        const finalDrag = {
+            anchor: leader.widget.anchor, x: leader.widget.x, y: leader.widget.y,
+        };
+        check(finalDrag.y <= inDrag.y,
+            'min-distance stack: the taller follower did not push the leader up');
+
+        shell._finishDrag(100, 100 + dy);
+        const saved = await until(() => {
+            const widget = readConfig()?.widgets?.find(item => item.id === 'm-lead');
+            return widget?.anchor === finalDrag.anchor && widget.x === finalDrag.x &&
+                widget.y === finalDrag.y;
+        }, 3000);
+        check(saved,
+            `min-distance stack: saved leader placement differs from ${JSON.stringify(finalDrag)}`);
+        const savedFollower = readConfig()?.widgets?.find(item => item.id === 'm-follow');
+        check(savedFollower?.x === 100 && savedFollower?.y === 100,
+            'min-distance stack: the follower config was written');
+    } finally {
+        fake.destroy();
+        await restoreMainConfig(original);
+    }
+}
+
+// A follower whose stored monitor differs from its leader renders on the
+// leader's monitor, so it must be an obstacle there and not on its stored one.
+async function minDistanceMixedMonitor() {
+    if (EXPECTED_MONITORS !== 2)
+        return;
+    const path = GLib.getenv('HELPER_MIN_DISTANCE_MIXED_CONFIG');
+    if (!check(Boolean(path), 'min-distance mixed: no config path'))
+        return;
+    const original = readConfig();
+    const fake = new FakeConfigurator();
+    try {
+        const fixture = await loadMinDistanceFixture(path);
+        let shell = desktop();
+        const area0 = Main.layoutManager.getWorkAreaForMonitor(0);
+        const area1 = Main.layoutManager.getWorkAreaForMonitor(1);
+        const followPlace = shell._stackPlacements.get('o-follow');
+        check(followPlace?.monitor === 0,
+            `min-distance mixed: follower rendered on monitor ${followPlace?.monitor}`);
+        if (!followPlace)
+            return;
+        // Align the moving card with the rendered follower, so only that
+        // follower can stop it. The stored-monitor decoy is on monitor 1.
+        const dragConfig = fixture.widgets.find(widget => widget.id === 'm-drag');
+        dragConfig.y = followPlace.y - area0.y;
+        writeFile(configPath, JSON.stringify(fixture));
+        check(await until(() => {
+            const drag = entries().find(entry => entry.widget.id === 'm-drag');
+            if (!drag?.monitor)
+                return false;
+            return Math.abs((drag.monitor.y + drag.cardY) - followPlace.y) <= 1;
+        }, 10000), 'min-distance mixed: the moving card was not aligned');
+        await settled();
+
+        shell = desktop();
+        const drag = entries().find(entry => entry.widget.id === 'm-drag');
+        if (!check(Boolean(drag), 'min-distance mixed: no moving card'))
+            return;
+        check(await until(() => shell._editMode === true, 3000),
+            'min-distance mixed: the configurator did not enable edit mode');
+        check(shell._beginDrag(drag, 100, 100), 'min-distance mixed: could not start the drag');
+        const raw = shell._gravityRects(shell._drag);
+        const drawn = shell._clearanceRects(shell._drag);
+        const near = (rect, x, y) => Math.abs(rect[0] - x) < 0.01 && Math.abs(rect[1] - y) < 0.01;
+        check(raw.some(rect => near(rect, followPlace.x, followPlace.y)),
+            'min-distance mixed: the rendered follower is not a raw obstacle');
+        const margin = 14 * shell._config.appearance.scale;
+        const drawnFollow = {
+            x: Math.round(followPlace.x - margin) + margin,
+            y: Math.round(followPlace.y - margin) + margin,
+        };
+        check(drawn.some(rect => near(rect, drawnFollow.x, drawnFollow.y)),
+            'min-distance mixed: the rendered follower is not a drawn obstacle');
+        const decoyX = area1.x + 100;
+        const decoyY = area1.y + 100;
+        check(!raw.some(rect => near(rect, decoyX, decoyY)),
+            'min-distance mixed: the monitor 1 decoy became an obstacle');
+        check(!drawn.some(rect => near(rect, decoyX, decoyY)),
+            'min-distance mixed: the monitor 1 decoy became a drawn obstacle');
+
+        const dx = area0.x + 312 - shell._drag.cardX;
+        shell._moveDrag(100 + dx, 100);
+        check(drag.widget.x === 309,
+            `min-distance mixed: the rendered follower did not stop the drag (x=${drag.widget.x})`);
+        const gap = clearance(drawnRect(drag), drawnRect(entries().find(entry => entry.widget.id === 'o-follow')));
+        check(gap.clear && gap.dx >= 4,
+            `min-distance mixed: follower gap ${JSON.stringify(gap)}`);
+        shell._finishDrag(100 + dx, 100);
+        check(await until(() => {
+            const widget = readConfig()?.widgets?.find(item => item.id === 'm-drag');
+            return widget?.x === 309;
+        }, 3000), 'min-distance mixed: the constrained drop was not saved');
+    } finally {
+        fake.destroy();
+        await restoreMainConfig(original);
+    }
+}
+
+async function minDistanceCoverage() {
+    await minDistanceSingleCard();
+    await minDistanceStack();
+    await minDistanceMixedMonitor();
+    steps.push('min-distance');
 }
 
 let started = false;

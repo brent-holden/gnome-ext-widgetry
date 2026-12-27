@@ -102,6 +102,17 @@ any other extension's settings window first (one prefs window per host).
       to the nearest corner on release. A grid is visible during the drag.
 - [ ] Add several widgets to one corner: they stack vertically with a gap and
       do not overlap. Changing a widget's corner moves it to a free slot there.
+- [ ] Minimum drag gap: set Appearance scale to 0.75 and use 250-wide cards.
+      In the Settings preview, drag a card toward another from the left,
+      right, above and below. During the drag it must stop with at least 4 px
+      between the cards, and the coordinate perpendicular to the drag must
+      not jump. Release and confirm the saved position keeps the gap. Repeat
+      with a direct drag on the desktop.
+- [ ] Stack drag gap: with two cards in one stack and a third card below,
+      drag the stack so the follower approaches the third card. Start one
+      drag on the follower. Every member must stop with at least 4 px
+      clearance while the stack keeps its 12 px internal spacing. Check both
+      the Settings preview and the desktop.
 - [ ] Rotating stack: three widgets in one stack, first member Rotate stack
       = 5. With Settings closed, one card shows and advances every 5 s;
       opening Settings shows all three stacked. Click an empty part of the

@@ -247,9 +247,9 @@ GNOME Shell.
   nearest screen corner, so it stays in place if your resolution changes.
 - While Settings is open, the widgets on the desktop itself are editable too:
   drag them directly, then drop them where you want. They snap to a 4-pixel
-  grid, line up with nearby cards (guide lines show the alignment), and
-  re-attach to the nearest corner. Closing Settings makes the desktop widgets
-  click-through again.
+  grid, line up with nearby cards (guide lines show the alignment), stay at
+  least 4 px away from other cards, and re-attach to the nearest corner.
+  Closing Settings makes the desktop widgets click-through again.
 - Select a widget to fine-tune its title, display, corner, margins, width,
   refresh interval, and options. Its **Appearance** group can override the
   accent color and opacity for that widget; by default it inherits the global
@@ -267,12 +267,16 @@ GNOME Shell.
   one member at a time in that slot, advancing on the interval. Rotation
   pauses while Settings is open, so every member can be dragged. Turn a
   rotating stack by hand with a click (Shift+click backwards), the scroll
-  wheel, or PageUp/PageDown while it has keyboard focus.
+  wheel, or PageUp/PageDown while it has keyboard focus. Dragging any member
+  moves the whole stack, and every member keeps the 4 px clearance from
+  other cards.
 - New widgets stack vertically in the nearest free spot, and changing a
   widget's corner moves it to a free spot there instead of overlapping. While
   dragging in the preview, a grid appears and cards snap to it. Cards also
   have alignment gravity: they snap to nearby cards' edges and centres, with
-  guide lines, vertically first and then horizontally.
+  guide lines, vertically first and then horizontally. The 4 px minimum
+  applies only while dragging: existing layouts are not reflowed and
+  resizing does not enforce it.
 - The menu contains Starter, Minimal, and System layout presets and global
   appearance settings. **About Widgetry** is in the **Presets** group.
 - Changes are saved immediately; there is no Apply button.

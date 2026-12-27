@@ -18,6 +18,214 @@ const SAMPLE_MS = 1000;
 export const GRAVITY_X = 12;
 export const GRAVITY_Y = 8;
 
+// The minimum distance between cards while one is being dragged. This is in
+// monitor/output pixels, so it does not scale with appearance.scale.
+export const MIN_WIDGET_GAP = 4;
+
+// Rects are [x, y, width, height] in the same coordinate space. Accepts the
+// {x, y, width, height} objects used by the drag code as well.
+function rectParts(rect) {
+    return Array.isArray(rect)
+        ? rect
+        : [rect.x, rect.y, rect.width, rect.height];
+}
+
+// True when two rects are closer than `gap`: their gap-expanded rectangles
+// strictly overlap. Equivalently, horizontal separation < gap and vertical
+// separation < gap; exactly `gap` on either axis is clear.
+function tooClose(ax, ay, aw, ah, bx, by, bw, bh, gap) {
+    const dx = Math.max(bx - (ax + aw), ax - (bx + bw));
+    const dy = Math.max(by - (ay + ah), ay - (by + bh));
+    return dx < gap && dy < gap;
+}
+
+function insideBounds(bounds, x, y) {
+    if (!bounds)
+        return true;
+    if (Array.isArray(bounds))
+        return x >= bounds[0] && y >= bounds[1] && x <= bounds[2] && y <= bounds[3];
+    if ('minX' in bounds)
+        return x >= bounds.minX && y >= bounds.minY && x <= bounds.maxX && y <= bounds.maxY;
+    return x >= bounds.x && y >= bounds.y &&
+        x <= bounds.x + bounds.width && y <= bounds.y + bounds.height;
+}
+
+// Keeps a dragged group at least `gap` from `others` ([x, y, w, h] rects).
+// `members` are {dx, dy, width, height} offsets from the candidate leader
+// origin. `area` is part of the shared signature; candidate generation is
+// geometric and only clipped when the caller supplies origin `bounds`.
+export function keepApartGroup(x, y, members, others, gap = MIN_WIDGET_GAP, bounds = null) {
+    const forbidden = [];
+    for (const member of members) {
+        const dx = member.dx ?? 0;
+        const dy = member.dy ?? 0;
+        for (const other of others) {
+            const [ox, oy, ow, oh] = rectParts(other);
+            forbidden.push({
+                x0: ox - gap - member.width - dx,
+                x1: ox + ow + gap - dx,
+                y0: oy - gap - member.height - dy,
+                y1: oy + oh + gap - dy,
+            });
+        }
+    }
+    const strictlyInside = (px, py, rect) =>
+        rect.x0 < px && px < rect.x1 && rect.y0 < py && py < rect.y1;
+    if (!forbidden.some(rect => strictlyInside(x, y, rect)))
+        return [x, y];
+
+    let best = null;
+    let bestDistance = Infinity;
+    const consider = (px, py) => {
+        if (!insideBounds(bounds, px, py))
+            return;
+        if (forbidden.some(rect => strictlyInside(px, py, rect)))
+            return;
+        const distance = (px - x) ** 2 + (py - y) ** 2;
+        // Strictly smaller only: ties keep the earliest candidate.
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = [px, py];
+        }
+    };
+    for (const {x0, x1, y0, y1} of forbidden) {
+        const clampedX = Math.min(Math.max(x, x0), x1);
+        const clampedY = Math.min(Math.max(y, y0), y1);
+        consider(x0, clampedY);
+        consider(x1, clampedY);
+        consider(clampedX, y0);
+        consider(clampedX, y1);
+        consider(x0, y0);
+        consider(x1, y0);
+        consider(x0, y1);
+        consider(x1, y1);
+    }
+    return best ?? [x, y];
+}
+
+export function keepApart(x, y, cardW, cardH, others, area, gap = MIN_WIDGET_GAP, bounds = null) {
+    return keepApartGroup(
+        x, y, [{dx: 0, dy: 0, width: cardW, height: cardH}], others, gap, bounds);
+}
+
+// The rigid geometry of a stack: members flow away from the leader's anchor
+// with `gap` pixels between them. `members` are {id, height} in stack order
+// (scene entries with a widget are accepted too). Returns {id, x, y, width,
+// height} rects in monitor pixels.
+export function stackRects(anchor, leaderX, leaderY, leaderWidth, leaderHeight, members, gap = 12) {
+    const rects = [];
+    let offset = 0;
+    for (const member of members) {
+        const id = member.id ?? member.widget?.id;
+        const height = member.height;
+        const x = leaderX;
+        const y = anchor.startsWith('bottom')
+            ? leaderY + leaderHeight - height - offset
+            : leaderY + offset;
+        rects.push({id, x, y, width: leaderWidth, height});
+        offset += height + gap;
+    }
+    return rects;
+}
+
+// Rounds a continuous drag origin to the integer margins that will actually
+// be drawn, repairing the rounding when it would leave less than `gap`.
+// `rectsFor(anchor, marginX, marginY)` returns the moving group's final rects;
+// `others` are the obstacle rects.
+//
+// `tooClose` is the hard clearance predicate: a candidate that leaves any
+// moving rect closer than `gap` to any obstacle is never returned. The
+// rounding-preservation rule is only a ranking preference among candidates
+// that are already standard-clear: it keeps an axis that was at least `gap`
+// in the continuous target from dropping below `gap` after rounding (a 4 px
+// continuous gap must not become 3.5 px on the final geometry). If no
+// standard-clear candidate preserves every such axis, the nearest
+// standard-clear candidate wins; `base` is returned only when no
+// standard-clear integer candidate exists at all. Returns [marginX, marginY].
+export function clearMargins(anchor, x, y, cardW, cardH, area, rectsFor, others, gap = MIN_WIDGET_GAP) {
+    const base = marginsFor(anchor, x, y, cardW, cardH, area);
+    const obstacleRects = others.map(rectParts);
+    // The continuous target's per-axis clearance. Rounding must not take an
+    // axis that was already at least `gap` below `gap`: that is how a 4 px
+    // continuous gap becomes 3.5 px on the final integer geometry.
+    const targetMargins = [
+        anchor.endsWith('right') ? area.x + area.width - cardW - x : x - area.x,
+        anchor.startsWith('bottom') ? area.y + area.height - cardH - y : y - area.y,
+    ];
+    const preserve = rectsFor(anchor, targetMargins[0], targetMargins[1])
+        .map(rectParts)
+        .map(([rx, ry, rw, rh]) => obstacleRects.map(([ox, oy, ow, oh]) => ({
+            x: Math.max(ox - (rx + rw), rx - (ox + ow)) >= gap,
+            y: Math.max(oy - (ry + rh), ry - (oy + oh)) >= gap,
+        })));
+    // The hard rule: no moving rect may be closer than `gap` to an obstacle.
+    const standardClear = (mx, my) => {
+        for (const [rx, ry, rw, rh] of rectsFor(anchor, mx, my).map(rectParts)) {
+            for (const [ox, oy, ow, oh] of obstacleRects) {
+                if (tooClose(rx, ry, rw, rh, ox, oy, ow, oh, gap))
+                    return false;
+            }
+        }
+        return true;
+    };
+    // The soft rule: axes that were already at least `gap` in the continuous
+    // target must stay at least `gap`. Only meaningful for standard-clear
+    // candidates; it ranks them, it does not define clearance.
+    const preserves = (mx, my) => {
+        const rects = rectsFor(anchor, mx, my).map(rectParts);
+        for (let index = 0; index < rects.length; index++) {
+            const [rx, ry, rw, rh] = rects[index];
+            for (let other = 0; other < obstacleRects.length; other++) {
+                const keep = preserve[index]?.[other];
+                if (!keep)
+                    continue;
+                const [ox, oy, ow, oh] = obstacleRects[other];
+                const dx = Math.max(ox - (rx + rw), rx - (ox + ow));
+                const dy = Math.max(oy - (ry + rh), ry - (oy + oh));
+                if ((keep.x && dx < gap) || (keep.y && dy < gap))
+                    return false;
+            }
+        }
+        return true;
+    };
+
+    const baseClear = standardClear(base[0], base[1]);
+    if (baseClear && preserves(base[0], base[1]))
+        return base;
+
+    // Best standard-clear candidate, and best standard-clear candidate that
+    // also preserves the continuous target's axes. The latter wins when it
+    // exists; otherwise the former does. `base` is already the nearest
+    // possible integer candidate, so it seeds the standard-clear best.
+    let best = baseClear ? base : null;
+    let bestDistance = baseClear ? 0 : Infinity;
+    let preferred = null;
+    let preferredDistance = Infinity;
+    for (let radius = 1; radius <= 2; radius++) {
+        for (let dy = -radius; dy <= radius; dy++) {
+            for (let dx = -radius; dx <= radius; dx++) {
+                if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius)
+                    continue;
+                const mx = base[0] + dx;
+                const my = base[1] + dy;
+                if (mx < 0 || my < 0 || !standardClear(mx, my))
+                    continue;
+                const [ox, oy] = cardOrigin({anchor, x: mx, y: my}, cardW, cardH, area);
+                const distance = (ox - x) ** 2 + (oy - y) ** 2;
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = [mx, my];
+                }
+                if (distance < preferredDistance && preserves(mx, my)) {
+                    preferredDistance = distance;
+                    preferred = [mx, my];
+                }
+            }
+        }
+    }
+    return preferred ?? best ?? base;
+}
+
 // -- Placement (mirrors widgetry/canvas.py) ---------------------------------
 // area = {x, y, width, height}. Card sizes are in the same (scaled) pixels.
 export function cardOrigin(widget, cardWidth, cardHeight, area) {
@@ -230,19 +438,22 @@ export function stackPlacements(entries, areaFor, scale, gap = 12, leaders = nul
         const area = areaFor(leader.widget.monitor);
         const anchor = leader.widget.anchor;
         const width = leader.widget.width * scale;
-        const xMargin = leader.widget.x;
-        let yMargin = leader.widget.y;
-        for (const member of members) {
-            const height = member.height * scale;
-            const x = anchor.endsWith('right')
-                ? area.x + area.width - width - xMargin : area.x + xMargin;
-            const y = anchor.startsWith('bottom')
-                ? area.y + area.height - height - yMargin : area.y + yMargin;
-            placements.set(member.widget.id, {
-                x, y, width, height, leaderId: leader.widget.id,
+        const leaderHeight = leader.height * scale;
+        const leaderX = anchor.endsWith('right')
+            ? area.x + area.width - width - leader.widget.x
+            : area.x + leader.widget.x;
+        const leaderY = anchor.startsWith('bottom')
+            ? area.y + area.height - leaderHeight - leader.widget.y
+            : area.y + leader.widget.y;
+        const rects = stackRects(
+            anchor, leaderX, leaderY, width, leaderHeight,
+            members.map(member => ({id: member.widget.id, height: member.height * scale})), gap);
+        for (const rect of rects) {
+            placements.set(rect.id, {
+                x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+                leaderId: leader.widget.id,
                 monitor: leader.widget.monitor,
             });
-            yMargin += height + gap;
         }
     }
     return placements;
