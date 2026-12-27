@@ -12,6 +12,7 @@ lib/calendar-copy.js
 lib/cards.js
 lib/clipboard.js
 lib/config.js
+lib/countdown.js
 lib/credentials.js
 lib/editorlink.js
 lib/facts.js
@@ -28,6 +29,7 @@ lib/plugins.js
 lib/pomodoro.js
 lib/power.js
 lib/providers.js
+lib/records.js
 lib/render.js
 lib/scene.js
 lib/sources.js
@@ -35,6 +37,7 @@ lib/stats.js
 lib/store.js
 lib/template.js
 lib/tides.js
+lib/trash.js
 lib/units.js
 lib/version.js
 lib/weather.js

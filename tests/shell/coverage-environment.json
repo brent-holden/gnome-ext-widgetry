@@ -44,6 +44,40 @@
     "datum": "MLLW",
     "show_curve": true
    }
+  },
+  {
+   "id": "cov-countdown",
+   "type": "countdown",
+   "title": "Countdown",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 616,
+   "y": 16,
+   "width": 250,
+   "refresh": 60,
+   "enabled": true,
+   "options": {
+    "events": []
+   }
+  },
+  {
+   "id": "cov-trash",
+   "type": "trash",
+   "title": "Trash",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 916,
+   "y": 16,
+   "width": 250,
+   "refresh": 900,
+   "enabled": true,
+   "options": {
+    "rules": [],
+    "exceptions": [],
+    "ics_file": "",
+    "notify": false,
+    "notify_when": "evening"
+   }
   }
  ]
 }

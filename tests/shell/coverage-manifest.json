@@ -71,7 +71,9 @@
   ],
   "coverage-environment.json": [
    "alerts",
-   "tides"
+   "tides",
+   "countdown",
+   "trash"
   ],
   "dual-monitor-config.json": [
    "note",
@@ -265,6 +267,12 @@
   "tides": [
    "big",
    "latency"
+  ],
+  "countdown": [
+   "list"
+  ],
+  "trash": [
+   "list"
   ]
  }
 }

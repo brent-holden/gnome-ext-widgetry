@@ -98,6 +98,10 @@ export class Notifier {
         this._cooldown = options.cooldown ?? DEFAULT_COOLDOWN;
         this._retention = options.retention ?? DEFAULT_RETENTION;
         this._maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
+        // Active entries are retained anyway; refreshing their `seen` time
+        // only needs to happen often enough for the post-disappearance
+        // retention window, not on every poll.
+        this._seenRefresh = Math.max(60, Math.min(86400, this._retention / 2));
         this._path = path;
         this._cancellable = options.cancellable ?? new Gio.Cancellable();
         this._loadState = options.load ?? null;
@@ -135,25 +139,33 @@ export class Notifier {
     }
 
     _prune(at, current = null) {
+        let changed = false;
         const entries = this._state.entries;
         for (const [key, entry] of Object.entries(entries)) {
             if (current?.has(key))
                 continue;
-            if (at - entry.seen > this._retention)
+            if (at - entry.seen > this._retention) {
                 delete entries[key];
+                changed = true;
+            }
         }
         const keys = Object.keys(entries);
         if (keys.length > this._maxEntries) {
             keys.sort((a, b) => (entries[b].seen ?? 0) - (entries[a].seen ?? 0));
-            for (const key of keys.slice(this._maxEntries))
+            for (const key of keys.slice(this._maxEntries)) {
                 delete entries[key];
+                changed = true;
+            }
         }
         const scopes = Object.keys(this._state.scopes);
         if (scopes.length > MAX_SCOPES) {
             scopes.sort((a, b) => this._state.scopes[b] - this._state.scopes[a]);
-            for (const scope of scopes.slice(MAX_SCOPES))
+            for (const scope of scopes.slice(MAX_SCOPES)) {
                 delete this._state.scopes[scope];
+                changed = true;
+            }
         }
+        return changed;
     }
 
     // Entries are scoped: the same alert key in two widget/point scopes must not
@@ -247,9 +259,14 @@ export class Notifier {
         await this.load();
         const now = at ?? this._now();
         const scopeKey = boundedKey(scope);
-        const first = baseline || !this._state.scopes[scopeKey];
-        if (first)
+        const hadScope = this._state.scopes[scopeKey] !== undefined;
+        const first = baseline || !hadScope;
+        let changed = false;
+        if (first) {
+            if (!hadScope || this._state.scopes[scopeKey] !== now)
+                changed = true;
             this._state.scopes[scopeKey] = now;
+        }
         const list = Array.isArray(items) ? items : [];
         const current = new Set();
         const notified = [];
@@ -261,10 +278,14 @@ export class Notifier {
             current.add(entryKey);
             const existing = this._state.entries[entryKey];
             if (existing) {
-                existing.seen = now;
+                if (now - existing.seen >= this._seenRefresh) {
+                    existing.seen = now;
+                    changed = true;
+                }
                 continue;
             }
             this._state.entries[entryKey] = {seen: now, notified: null};
+            changed = true;
             if (first || !enabled)
                 continue;
             const content = typeof message === 'function' ? message(item) : message;
@@ -279,8 +300,10 @@ export class Notifier {
             });
         }
         // Retention starts when an item disappears; still-active entries stay.
-        this._prune(now, current);
-        await this._save();
+        if (this._prune(now, current))
+            changed = true;
+        if (changed)
+            await this._save();
         if (!this._destroyed) {
             for (const item of notified) {
                 try {

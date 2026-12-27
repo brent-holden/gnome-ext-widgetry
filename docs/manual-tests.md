@@ -28,7 +28,7 @@ config and its exact type list, the allowed model layouts for every catalog
 type, and the generated files written by `tests/shell/make-coverage.js`.
 `tests/js/shellconfig.test.js` runs before GNOME Shell starts, so a missing
 type, config, or layout fails immediately; the manifest's coverage union must
-equal `config.js` `WIDGET_TYPES` (50 types today).
+equal `config.js` `WIDGET_TYPES` (52 types today).
 It leaves `desktop.png` (a screenshot of the main config's widgets),
 `shell.log`, `timing.txt` (per-callback p95 and maximum) and `result.json` in
 `dist/phase0a/harness/`. Look at the screenshot after visual changes.
@@ -198,6 +198,23 @@ any other extension's settings window first (one prefs window per host).
       rolls over; use the card's manual refresh action and confirm it forces
       a new request; after a transient provider failure, confirm the card
       retries on its own within about five minutes.
+- [ ] Countdown: add events with a title, date, time, optional yearly repeat,
+      URL, and per-event notification; verify days/hours count down and the
+      row opens the URL; confirm a one-shot event stays visible through its
+      day and archives the next day; add a yearly Feb 29 event and confirm it
+      appears only in leap years; check the countdown across a DST change;
+      enable notifications and confirm the first sync is silent, the event
+      notifies once at its time, and repeated refreshes do not duplicate it;
+      confirm no network access is needed.
+- [ ] Trash: add weekly, anchored biweekly, and monthly rules and verify the
+      next collection and types; add a skipped holiday and a replacement or
+      make-up exception; choose a local municipal ICS file and verify single
+      and yearly VEVENTs, EXDATE exclusions, a moved RECURRENCE-ID holiday
+      (only the new date appears), and a cached reload after restart; confirm
+      no network access is needed; check empty and malformed schedules are
+      obvious in Settings and on the card; enable evening-before and/or morning-of
+      notifications and confirm each collection notifies once per trigger,
+      with the first sync silent.
 - [ ] Network Performance: router, Internet, and a custom host; unplug or
       disable Wi-Fi and confirm loss and "Offline"; a VPN with no router.
 - [ ] Now Playing with Spotify, Firefox, and a local player; pause, seek, and

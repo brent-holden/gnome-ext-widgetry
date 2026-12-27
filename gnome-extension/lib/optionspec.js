@@ -12,7 +12,9 @@
 // option values joined with "|"). lookup is a help link: providerKey selects
 // metadata in sources.js for provider-aware rows, or the row carries static
 // `lookup` metadata (for example NOAA tides); it sets no option. hidden rows
-// are options the editor does not show.
+// are options the editor does not show. records is a JSON-per-line list
+// validated by config.js RECORD_OPTIONS; the editor reports bad lines instead
+// of saving them.
 
 import {NOAA_STATION_LOOKUP} from './tides.js';
 
@@ -69,6 +71,8 @@ export const WIDGET_TYPES = {
     radar: ['Rain Radar', 'Live rain and snow radar around your city', 'weather-showers-scattered-symbolic'],
     alerts: ['Weather Alerts', 'US National Weather Service watches and warnings', 'dialog-warning-symbolic'],
     tides: ['Tides', 'NOAA high/low tide predictions and a 24-hour curve', 'mark-location-symbolic'],
+    countdown: ['Countdown', 'Important dates with a local countdown', 'alarm-symbolic'],
+    trash: ['Trash', 'Collection days from local rules or a calendar file', 'user-trash-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -403,6 +407,43 @@ export const OPTION_SPEC = {
                     ['STND', 'Station datum'],
                 ]},
             {key: 'show_curve', kind: 'switch', label: '24-hour tide curve'},
+        ],
+    },
+    countdown: {
+        description: 'Dates stay on this computer. Each line is a JSON event with a title, '
+            + 'date (YYYY-MM-DD), optional time (HH:MM, default 00:00), optional yearly '
+            + 'repeat, optional http(s) url, and optional notify flag. Yearly Feb 29 events '
+            + 'happen only in leap years. One-shot events stay visible through their day, '
+            + 'then archive.',
+        rows: [
+            {key: 'events', kind: 'records', label: 'Events (JSON, one per line)',
+                hint: '{"title":"Release","date":"2026-12-31","time":"09:00",' +
+                    '"yearly":true,"url":"https://example.com","notify":true}'},
+        ],
+    },
+    trash: {
+        description: 'Collection days are calculated on this computer. Rules are JSON lines: '
+            + 'weekly (for example {"types":["trash"],"weekly":["mon","thu"]}), biweekly '
+            + 'with an anchor date, or monthly days. Exceptions skip a date or replace its '
+            + 'types. A local ICS file can add a municipal calendar; it is read from disk, '
+            + 'never from the network.',
+        rows: [
+            {key: 'rules', kind: 'records', label: 'Collection rules (JSON, one per line)',
+                hint: '{"types":["trash"],"weekly":["mon"]} · ' +
+                    '{"types":["recycling"],"biweekly":"2026-01-05"} · ' +
+                    '{"types":["yard"],"monthly":[1,15]}'},
+            {key: 'exceptions', kind: 'records', label: 'Exception dates (JSON, one per line)',
+                hint: '{"date":"2026-12-25","skip":true} · ' +
+                    '{"date":"2026-12-26","types":["recycling"],"note":"One day late"}'},
+            {key: 'ics_file', kind: 'file', label: 'Municipal calendar (ICS, optional)',
+                invalid: 'Choose an ICS file'},
+            {key: 'notify', kind: 'switch', label: 'Collection notifications'},
+            {key: 'notify_when', kind: 'choice', label: 'Notify',
+                choices: [
+                    ['evening', 'Evening before'],
+                    ['morning', 'Morning of'],
+                    ['both', 'Evening before and morning of'],
+                ]},
         ],
     },
     command: {

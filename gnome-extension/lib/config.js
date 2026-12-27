@@ -6,8 +6,10 @@
 
 import GLib from 'gi://GLib';
 
+import {RECORD_ERRORS, RECORD_OPTIONS, recordErrors} from './records.js';
 import {defaultUnitsFallback} from './units.js';
 
+export {RECORD_ERRORS, RECORD_OPTIONS, recordErrors} from './records.js';
 export {defaultUnitsFallback, localeCountry, resolveUnits} from './units.js';
 
 export const CONFIG_SCHEMA = 1;
@@ -142,6 +144,17 @@ export const WIDGET_DEFAULTS = {
             station: '', tide_units: 'english', datum: 'MLLW', show_curve: true,
         },
     },
+    countdown: {
+        title: 'Countdown', refresh: 60,
+        options: {events: []},
+    },
+    trash: {
+        title: 'Trash', refresh: 900,
+        options: {
+            rules: [], exceptions: [], ics_file: '',
+            notify: false, notify_when: 'evening',
+        },
+    },
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -165,6 +178,8 @@ export const TEXT_PATTERNS = {
     file: [/^\/[^\x00-\x1f\x7f]{0,511}$/u, 'an absolute path'],
     directory: [/^\/[^\x00-\x1f\x7f]{0,511}$/u, 'an absolute path'],
 };
+// The ICS picker uses the same absolute-path rule as the other file rows.
+TEXT_PATTERNS.ics_file = TEXT_PATTERNS.file;
 const MAX_PATTERN_TEXT = 512;
 export const MAX_LIST_ITEMS = 8;
 
@@ -231,6 +246,7 @@ export const WIDGET_TYPES = [
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole',
     'syncthing', 'email', 'packages', 'tasks', 'backup', 'pomodoro',
     'clipboard', 'photo', 'plugin', 'radar', 'alerts', 'tides',
+    'countdown', 'trash',
 ];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
 export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
@@ -315,13 +331,38 @@ function normalizeWidget(raw) {
                 : [...defaults.options[key]];
         }
     }
+    const invalidRecords = {};
+    for (const [key, spec] of Object.entries(RECORD_OPTIONS)) {
+        if (!(key in options))
+            continue;
+        if (!Array.isArray(options[key])) {
+            options[key] = [...defaults.options[key]];
+            continue;
+        }
+        const valid = [];
+        const invalid = [];
+        for (const item of options[key]) {
+            if (typeof item === 'string' && spec.validate(item) === null)
+                valid.push(item);
+            else
+                invalid.push(item);
+        }
+        options[key] = valid.slice(0, spec.max);
+        if (invalid.length)
+            invalidRecords[key] = invalid;
+    }
+    if (Object.keys(invalidRecords).length) {
+        Object.defineProperty(options, RECORD_ERRORS, {
+            value: invalidRecords, enumerable: false,
+        });
+    }
     for (const [key, [pattern]] of Object.entries(TEXT_PATTERNS)) {
         if (key in options && !(typeof options[key] === 'string' &&
                 (options[key] === '' || pattern.test(options[key]))))
             options[key] = defaults.options[key];
     }
     for (const key of ['index', 'league', 'provider', 'units_fallback', 'weather_provider',
-        'notify_severity', 'tide_units', 'datum']) {
+        'notify_severity', 'tide_units', 'datum', 'notify_when']) {
         if (key in options && !OPTION_CHOICES[key].includes(options[key]))
             options[key] = defaults.options[key];
     }
@@ -451,8 +492,14 @@ export function onlyPositionsChanged(before, after) {
     if (!before || JSON.stringify(before.appearance) !== JSON.stringify(after.appearance) ||
             before.widgets.length !== after.widgets.length)
         return false;
-    const shape = widget => JSON.stringify({...widget, ...Object.fromEntries(
-        POSITION_FIELDS.map(field => [field, null]))});
+    const shape = widget => JSON.stringify({
+        ...widget,
+        ...Object.fromEntries(POSITION_FIELDS.map(field => [field, null])),
+        // Invalid record lines are non-enumerable on options so they never
+        // reach config.json, but a change to them still needs a card rebuild.
+        record_errors: Object.fromEntries(Object.keys(RECORD_OPTIONS)
+            .map(key => [key, recordErrors(widget.options, key)])),
+    });
     return before.widgets.every((widget, index) => shape(widget) === shape(after.widgets[index]));
 }
 
@@ -467,6 +514,7 @@ const OPTION_CHOICES = {
     units_fallback: ['celsius', 'fahrenheit'],
     weather_provider: ['open-meteo', 'met-norway'],
     notify_severity: ['moderate', 'severe', 'extreme'],
+    notify_when: ['evening', 'morning', 'both'],
     tide_units: ['english', 'metric'],
     datum: ['MLLW', 'MSL', 'MTL', 'MHW', 'MLW', 'NAVD', 'STND'],
     target: ['gateway', 'internet', 'custom'],
@@ -636,6 +684,16 @@ function validateOptions(type, raw, zoneExists) {
                     throw new Invalid('command arguments must be 1-512 printable characters');
                 return arg;
             });
+        } else if (Object.hasOwn(RECORD_OPTIONS, key)) {
+            const spec = RECORD_OPTIONS[key];
+            if (!Array.isArray(value) || value.length > spec.max)
+                throw new Invalid(`${key} must be a list of at most ${spec.max} items`);
+            for (const [index, item] of value.entries()) {
+                const problem = typeof item === 'string' ? spec.validate(item) : 'must be text';
+                if (problem)
+                    throw new Invalid(`${key} line ${index + 1}: ${problem}`);
+            }
+            result[key] = [...value];
         } else if (Object.hasOwn(LIST_OPTIONS, key)) {
             const [pattern, what] = LIST_OPTIONS[key];
             if (!Array.isArray(value) || value.length > MAX_LIST_ITEMS)
