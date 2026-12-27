@@ -28,7 +28,7 @@ config and its exact type list, the allowed model layouts for every catalog
 type, and the generated files written by `tests/shell/make-coverage.js`.
 `tests/js/shellconfig.test.js` runs before GNOME Shell starts, so a missing
 type, config, or layout fails immediately; the manifest's coverage union must
-equal `config.js` `WIDGET_TYPES` (52 types today).
+equal `config.js` `WIDGET_TYPES` (53 types today).
 It leaves `desktop.png` (a screenshot of the main config's widgets),
 `shell.log`, `timing.txt` (per-callback p95 and maximum) and `result.json` in
 `dist/phase0a/harness/`. Look at the screenshot after visual changes.
@@ -198,6 +198,20 @@ any other extension's settings window first (one prefs window per host).
       rolls over; use the card's manual refresh action and confirm it forces
       a new request; after a transient provider failure, confirm the card
       retries on its own within about five minutes.
+- [ ] Domains: add a domain with a real name and verify the RDAP registration
+      expiry, registrar, and TLS issuer/subject/expiry; use a host:port with a
+      non-443 TLS port; enter a manual expiry for a TLD that does not publish
+      one and confirm the source switches to the manual date; check healthy,
+      expiring-soon, expired, unknown, and lookup-failed states against a
+      fixed clock or short-lived test certificates; confirm an expired or
+      self-signed certificate is rejected but still shown as data (no global
+      insecure setting and no fallback connection); click the registration row
+      to open the RDAP record and the TLS row to open the site; confirm a
+      second card with the same domain shares the daily cache and manual
+      refresh re-checks; with notifications off, confirm no banners; enable
+      notifications, confirm the first sync is silent and a later threshold
+      crossing notifies once; confirm notification state contains only opaque
+      hashes.
 - [ ] Countdown: add events with a title, date, time, optional yearly repeat,
       URL, and per-event notification; verify days/hours count down and the
       row opens the URL; confirm a one-shot event stays visible through its

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "family": "domains",
+  "provider": "local TLS fixture certificates (no network)",
+  "provenance": {
+    "kind": "synthetic",
+    "source": "Generated locally with OpenSSL 4.0 for the phase 5b TLS probe tests",
+    "date": "2026-12-27",
+    "notes": "Test-only CA and server certificates with fixed validity windows. Private keys are non-secret fixtures used only by the hermetic local TLS server; they are not trusted by any system store. The CA is supplied to individual probes through probeTls({caFile}) or the WIDGETRY_TEST-only CA environment hook. Fixed clock for state assertions: 2026-12-27T00:00:00Z."
+  },
+  "ca": {
+    "file": "ca.pem",
+    "subject": "CN=Widgetry Test CA",
+    "not_before": "2020-01-01T00:00:00Z",
+    "not_after": "2040-01-01T00:00:00Z"
+  },
+  "files": {
+    "healthy.pem": "CA-signed CN=localhost with DNS:localhost and IP:127.0.0.1 SANs; valid 2026-01-01 through 2027-03-01 (healthy at the fixed clock with a 14-day TLS warning threshold).",
+    "expiring.pem": "CA-signed CN=localhost with the same SANs; valid 2026-01-01 through 2027-01-05 (9 days left at the fixed clock, expiring with a 14-day threshold).",
+    "expired.pem": "CA-signed CN=localhost with the same SANs; valid 2025-01-01 through 2026-12-01 (expired at the fixed clock). The probe must record the peer certificate and the expired validation flag as data.",
+    "wronghost.pem": "CA-signed CN=wrong.example with only DNS:wrong.example in the SAN; valid 2026-01-01 through 2027-03-01. A probe to 127.0.0.1 must reject it as bad-identity while recording the peer certificate.",
+    "healthy.key": "Private key for healthy.pem (test only).",
+    "expiring.key": "Private key for expiring.pem (test only).",
+    "expired.key": "Private key for expired.pem (test only).",
+    "wronghost.key": "Private key for wronghost.pem (test only)."
+  }
+}

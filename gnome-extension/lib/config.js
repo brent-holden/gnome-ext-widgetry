@@ -155,6 +155,12 @@ export const WIDGET_DEFAULTS = {
             notify: false, notify_when: 'evening',
         },
     },
+    domains: {
+        title: 'Domains', refresh: 3600,
+        options: {
+            domains: [], warn_days: 30, tls_warn_days: 14, notify: false,
+        },
+    },
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -246,7 +252,7 @@ export const WIDGET_TYPES = [
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole',
     'syncthing', 'email', 'packages', 'tasks', 'backup', 'pomodoro',
     'clipboard', 'photo', 'plugin', 'radar', 'alerts', 'tides',
-    'countdown', 'trash',
+    'countdown', 'trash', 'domains',
 ];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
 export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
@@ -368,7 +374,8 @@ function normalizeWidget(raw) {
     }
     for (const [key, low, high] of [['count', 1, 10], ['days', 1, 31], ['max_events', 1, 8],
         ['hours', 3, 12], ['timeout', 1, 30], ['max_lines', 1, 12], ['lookahead', 1, 48],
-        ['port', 1, 65535], ['warn_days', 1, 90], ['work', 1, 180], ['short_break', 1, 60],
+        ['port', 1, 65535], ['warn_days', 1, 90], ['tls_warn_days', 1, 365],
+        ['work', 1, 180], ['short_break', 1, 60],
         ['long_break', 1, 120], ['rounds', 1, 12], ['interval', 10, 86400]]) {
         if (key in options)
             options[key] = Math.round(clampNumber(options[key], low, high, defaults.options[key]));
@@ -535,7 +542,7 @@ const BOOLEAN_OPTIONS = [
 const INTEGER_OPTIONS = {
     count: [1, 10], days: [1, 31], max_events: [1, 8], hours: [3, 12],
     timeout: [1, 30], max_lines: [1, 12], lookahead: [1, 48],
-    port: [1, 65535], warn_days: [1, 90],
+    port: [1, 65535], warn_days: [1, 90], tls_warn_days: [1, 365],
     work: [1, 180], short_break: [1, 60], long_break: [1, 120], rounds: [1, 12], interval: [10, 86400],
 };
 const MAX_ZONES = 6;

@@ -87,7 +87,7 @@ mockup.
 
 ## What it can show
 
-Fifty-two widgets, plus community plugins:
+Fifty-three widgets, plus community plugins:
 
 ![Eleven more widgets on GNOME Shell 51](docs/more-widgets-dark.jpg)
 
@@ -171,6 +171,10 @@ Fifty-two widgets, plus community plugins:
   currency pairs (Yahoo Finance, possibly delayed)
 - News feeds: the newest headlines across RSS and Atom feeds
 - Server status: whether your sites respond, with response times
+- Domains: registration expiry from public RDAP with a manual-date fallback,
+  plus TLS certificate expiry, issuer, and subject for each configured
+  host:port; warning thresholds, daily caching, click-through to the site or
+  RDAP record, and opt-in expiry notifications
 - Sports scores: live, upcoming, and final games for a league, optionally
   only your teams (ESPN's public scoreboard)
 
@@ -339,6 +343,7 @@ the online and account widgets below is read on this computer.
 | Stocks | [Yahoo Finance](https://finance.yahoo.com)'s chart API | The ticker symbols you entered |
 | News Feeds | Each feed address you entered | A request to each feed's site |
 | Server Status | An HTTP request to each address you entered | A request to each address |
+| Domains | Public [RDAP](https://rdap.org) for registration expiry and a direct TLS handshake to each configured host:port | The domain name to rdap.org, which redirects to the registry's own RDAP service; a TLS connection to the configured host. No registrar credentials; certificate details stay local |
 | Air Quality | [Open-Meteo](https://open-meteo.com)'s air-quality API | The chosen city's coordinates |
 | Rain Radar | [RainViewer](https://www.rainviewer.com)'s public radar tiles over [NASA GIBS](https://earthdata.nasa.gov/gibs) imagery. Map tiles are cached in `~/.cache/widgetry/tiles`; the composed picture in `~/.cache/widgetry/radar` | The map tiles around the chosen city (which reveal its area) |
 | Stargazing | Open-Meteo's cloud-cover forecast; darkness and the moon are calculated locally | The chosen city's coordinates |
@@ -371,7 +376,7 @@ Online widgets send only what the table lists, with the same generic
 `Widgetry/<version> (+https://github.com/brent-holden/widgetry)` user agent as
 weather. Each reply is capped at 2 MiB and parsed as data; nothing in it is
 run. Requests are shared between cards with the same settings and made at most
-once a minute (less often for forecasts, alerts, and tides).
+once a minute (less often for forecasts, alerts, tides, and domains).
 
 ## Weather and privacy
 
@@ -475,6 +480,33 @@ or territorial station that offers tide predictions.
 - **Failures are distinct**: an unknown station, a station without predictions
   for the chosen datum, an empty response, offline mode, and provider errors
   each have their own state. Clicking the card opens the NOAA station page.
+
+### Domain expiry and TLS health
+
+The Domains card tracks registration expiry and the TLS certificate of each
+configured `host:port`.
+
+- **Registration expiry** comes from public [RDAP](https://rdap.org), which
+  redirects to the registry's own RDAP service; no registrar account is used
+  and no registrar page is scraped. Where a TLD or registrar does not publish
+  an expiration event, enter a manual `expires` date (`YYYY-MM-DD`) in the
+  domain's JSON line. RDAP is used when available, the manual date is the
+  fallback, and the row says which source it is showing. An unsupported or
+  missing record is "unknown"; a network/server failure is "lookup failed".
+- **TLS health** is a direct, one-shot diagnostic connection to the configured
+  host and port (443 unless set). It records the peer certificate's issuer,
+  subject, fingerprint, and expiry, plus any validation errors. A certificate
+  that fails normal verification is rejected and reported as data; the probe
+  never disables verification globally and never makes an insecure fallback
+  connection. No application request is sent over the probe.
+- **Caching** is daily per domain and per TLS endpoint, so one failing
+  registry or host does not blank another's last good data. Warning
+  thresholds are configurable separately for registration and TLS. The
+  registration row opens the RDAP record; the TLS row opens the site.
+- **Notifications** are off by default. When enabled, an expiring or expired
+  registration/certificate notifies once per threshold; the shared
+  notification state contains only opaque hashes and timestamps, never domain
+  details.
 
 ### Local countdowns and collection schedules
 
@@ -647,14 +679,17 @@ Examples and how to write one are in [plugins/](plugins/README.md).
   graphics card shows "Asleep" instead of being woken up to read it.
 - Top Processes sums memory across an app's processes, so shared memory is
   counted more than once, as in most process lists.
-- Weather, Wind, Weather Alerts, and Tides need a network connection. Weather
-  depends on the selected provider (Open-Meteo or MET Norway); Wind, air
-  quality, and stargazing cloud cover depend on Open-Meteo being available.
-  Weather Alerts uses NWS and is limited to the US and its territories;
-  MeteoAlarm/European coverage is a separate follow-up. Tides uses NOAA
-  CO-OPS and needs a valid station that offers predictions. The city search
-  returns the service's best matches; pick the right one from the list when
-  names are ambiguous.
+- Weather, Wind, Weather Alerts, Tides, and Domains need a network connection.
+  Weather depends on the selected provider (Open-Meteo or MET Norway); Wind,
+  air quality, and stargazing cloud cover depend on Open-Meteo being
+  available. Weather Alerts uses NWS and is limited to the US and its
+  territories; MeteoAlarm/European coverage is a separate follow-up. Tides
+  uses NOAA CO-OPS and needs a valid station that offers predictions. Domains
+  needs public RDAP for registration expiry (or a manual date) and a direct
+  TLS connection to each configured host:port; an unreachable endpoint is a
+  lookup failure, not a silently accepted certificate. The city search returns
+  the service's best matches; pick the right one from the list when names are
+  ambiguous.
 - The Settings preview follows the real work area published by the extension,
   including hidden or moved panels. Without the extension it falls back to a
   standard top bar.

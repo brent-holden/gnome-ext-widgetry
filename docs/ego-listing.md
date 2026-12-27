@@ -10,7 +10,7 @@ and human review (see "What remains blocked").
   exactly `scripts/extension-files.txt` (asserted by `tests/zip_check.sh`):
   no `cli/`, tests, schemas, caches or dotfiles.
 - `metadata.json`: UUID `widgetry@brent-holden.github.io`, `shell-version`
-  46-51, `version` 25, `version-name` "1.6.0", project URL. No
+  46-51, `version` 26, `version-name` "1.7.0", project URL. No
   `session-modes` (disabled on the lock screen) and no `settings-schema`.
   EGO assigns its own `version` integer on upload; `version-name` is what
   users see.
@@ -98,6 +98,17 @@ GNOME's screenshot tool.
   in memory for the day (transient failures retry after about five minutes);
   there is no coordinate-bearing tide cache file. Clicking opens the NOAA
   station page in the browser.
+- **Domains.** The optional Domains card sends the configured domain name to
+  `rdap.org`, which redirects to the registry's own RDAP service, and opens a
+  direct TLS connection to each configured `host:port`. No registrar account
+  or credential is used and no registrar page is scraped. A manual expiry
+  date can be used when RDAP has no expiration event. The TLS probe records
+  the peer certificate and validation errors as card data; an invalid
+  certificate is rejected by normal verification, never accepted globally
+  and never retried over an insecure fallback connection. Results are cached
+  in memory for the day. Notifications are off by default; the shared
+  notification state contains only opaque hashes and timestamps, never domain
+  or certificate details.
 - **Local countdowns and collection schedules.** Countdown events and Trash
   rules/exceptions are stored in `config.json` as validated JSON lines and
   never leave the machine. Trash can also read a municipal ICS **file** chosen
@@ -139,6 +150,9 @@ GNOME's screenshot tool.
   - Sports Scores: ESPN's public scoreboard API; sends the chosen league.
   - ISS & Aurora: `wheretheiss.at` and NOAA SWPC's planetary Kp index; sends
     nothing about the user (distance is computed locally).
+  - Domains: public RDAP via `rdap.org` (sends the configured domain name)
+    and a direct TLS handshake to the configured host:port; no registrar
+    credentials and no registrar scraping.
   - Transit Departures: the MBTA, TfL, or Transitous API, as chosen; sends
     the stop ID. Settings also offers optional stop-ID lookup links; they open
     the operator's website in the browser only when the user clicks them, and
@@ -186,7 +200,7 @@ that read like LLM prompts. The author must be able to explain every line.
 Fixed (low-risk):
 
 - `metadata.json` description no longer points at "the Widgetry app";
-  `version` 25, `version-name` "1.6.0".
+  `version` 26, `version-name` "1.7.0".
 - Removed the CLI, the Python editor, packaging, and layout/Conky import; the
   extension is self-contained.
 - Comments in `extension.js`, `lib/approvals.js`, `lib/online.js` no longer

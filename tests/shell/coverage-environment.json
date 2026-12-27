@@ -78,6 +78,24 @@
     "notify": false,
     "notify_when": "evening"
    }
+  },
+  {
+   "id": "cov-domains",
+   "type": "domains",
+   "title": "Domains",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 16,
+   "y": 256,
+   "width": 250,
+   "refresh": 3600,
+   "enabled": true,
+   "options": {
+    "domains": [],
+    "warn_days": 30,
+    "tls_warn_days": 14,
+    "notify": false
+   }
   }
  ]
 }

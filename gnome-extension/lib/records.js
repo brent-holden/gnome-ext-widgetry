@@ -28,6 +28,9 @@ const CONTROL = /[\u0000-\u001f\u007f]/;
 const URL_PATTERN = /^https?:\/\/[^\s\x00-\x1f\x7f]{1,490}$/;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+// A DNS host name (one label is enough for localhost/test names). The TLS
+// endpoint uses the same host; the port is a separate field.
+const HOSTNAME_PATTERN = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 export function isLeapYear(year) {
@@ -313,6 +316,46 @@ function readException(line) {
     return {record};
 }
 
+// A domain card entry: a host, an optional TLS port, and an optional manual
+// registration expiry used when RDAP is unsupported or unreachable. `expiry`
+// and `expiration` are accepted aliases; the canonical field is `expires`.
+function readDomain(line) {
+    const parsed = parseObject(line);
+    if (parsed.error)
+        return parsed;
+    const value = parsed.value;
+    const unknown = unknownField(value,
+        ['host', 'port', 'expires', 'expiry', 'expiration', 'name', 'label']);
+    if (unknown)
+        return {error: unknown};
+    const host = typeof value.host === 'string' ? value.host.trim().toLowerCase() : '';
+    if (!HOSTNAME_PATTERN.test(host))
+        return {error: 'needs a host name such as example.com'};
+    let port = 443;
+    if (value.port !== undefined) {
+        if (!Number.isInteger(value.port) || value.port < 1 || value.port > 65535)
+            return {error: 'port must be a whole number from 1 to 65535'};
+        port = value.port;
+    }
+    let expires = '';
+    const rawExpiry = value.expires ?? value.expiry ?? value.expiration;
+    if (rawExpiry !== undefined && rawExpiry !== null && rawExpiry !== '') {
+        const date = parseDate(rawExpiry);
+        if (!date)
+            return {error: 'expires must be a real date as YYYY-MM-DD'};
+        expires = formatDate(date);
+    }
+    let name = '';
+    const rawName = value.name ?? value.label;
+    if (rawName !== undefined && rawName !== null && rawName !== '') {
+        const text = cleanText(rawName, 80);
+        if (!text)
+            return {error: 'name must be 1-80 printable characters'};
+        name = text;
+    }
+    return {record: {host, port, expires, name}};
+}
+
 export function validateEventRecord(line) {
     return readEvent(line).error ?? null;
 }
@@ -325,6 +368,10 @@ export function validateTrashExceptionRecord(line) {
     return readException(line).error ?? null;
 }
 
+export function validateDomainRecord(line) {
+    return readDomain(line).error ?? null;
+}
+
 export function parseEventRecord(line) {
     return readEvent(line).record ?? null;
 }
@@ -335,6 +382,10 @@ export function parseTrashRuleRecord(line) {
 
 export function parseTrashExceptionRecord(line) {
     return readException(line).record ?? null;
+}
+
+export function parseDomainRecord(line) {
+    return readDomain(line).record ?? null;
 }
 
 export function parseRecords(lines, parser) {
@@ -361,5 +412,10 @@ export const RECORD_OPTIONS = {
         max: 128,
         validate: validateTrashExceptionRecord,
         parse: parseTrashExceptionRecord,
+    },
+    domains: {
+        max: 8,
+        validate: validateDomainRecord,
+        parse: parseDomainRecord,
     },
 };

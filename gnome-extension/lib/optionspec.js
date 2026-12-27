@@ -73,6 +73,7 @@ export const WIDGET_TYPES = {
     tides: ['Tides', 'NOAA high/low tide predictions and a 24-hour curve', 'mark-location-symbolic'],
     countdown: ['Countdown', 'Important dates with a local countdown', 'alarm-symbolic'],
     trash: ['Trash', 'Collection days from local rules or a calendar file', 'user-trash-symbolic'],
+    domains: ['Domains', 'Registration and TLS certificate expiry for your sites', 'network-server-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -444,6 +445,22 @@ export const OPTION_SPEC = {
                     ['morning', 'Morning of'],
                     ['both', 'Evening before and morning of'],
                 ]},
+        ],
+    },
+    domains: {
+        description: 'Registration expiry comes from public RDAP (rdap.org redirects to the ' +
+            'registry), with a manual date fallback for TLDs that do not publish it. ' +
+            'TLS certificates are checked by a direct connection to each host:port; ' +
+            'an invalid certificate is rejected and recorded as data, never accepted ' +
+            'globally or retried insecurely. Results are cached for a day. No registrar ' +
+            'account is used and no registrar page is scraped.',
+        rows: [
+            {key: 'domains', kind: 'records', label: 'Domains (JSON, one per line)',
+                hint: '{"host":"example.com"} · ' +
+                    '{"host":"example.com","port":8443,"expires":"2027-01-15","name":"Example"}'},
+            {key: 'warn_days', kind: 'int', label: 'Registration warning (days)', min: 1, max: 90},
+            {key: 'tls_warn_days', kind: 'int', label: 'TLS warning (days)', min: 1, max: 365},
+            {key: 'notify', kind: 'switch', label: 'Expiry notifications'},
         ],
     },
     command: {
