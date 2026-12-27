@@ -712,6 +712,129 @@ async function canvasMinDistance(dialog, editor) {
     }
 }
 
+// A card that already starts closer than MIN_WIDGET_GAP must not teleport on
+// a zero-delta drag. Moving closer must end legal; moving away is allowed even
+// when it stays under 4 px. Saved margins are checked, not just the live drag.
+async function canvasMinDistanceAlreadyClose(dialog, editor) {
+    const {ops} = await import(extensionDir.get_child('lib/store.js').get_uri());
+    editor.previewRow.activate();
+    await until(() => editor.canvas.widget.get_mapped() && editor.canvas.widget.get_width() > 0);
+    await sleep(100);
+    const added = [];
+    const scaleBefore = editor.store.config.appearance.scale;
+    try {
+        editor.apply(ops.setAppearance('scale', 0.75));
+        await landed('min-distance close scale', config => config.appearance.scale === 0.75);
+        const cpu = editor.store.config.widgets.find(widget => widget.type === 'cpu');
+        const placeCpu = async x => {
+            editor.apply(ops.place(cpu.id, {
+                anchor: 'top-left', monitor: 0, x, y: 100, width: 250,
+            }));
+            await landed(`min-distance close cpu at ${x}`, config => {
+                const widget = config.widgets.find(item => item.id === cpu.id);
+                return widget?.anchor === 'top-left' && widget.x === x && widget.y === 100;
+            });
+        };
+        await placeCpu(312);
+        const obstacleId = editor.addWidget('note');
+        if (!check(obstacleId, 'min-distance close: could not add the obstacle'))
+            return;
+        added.push(obstacleId);
+        editor.apply(ops.place(obstacleId, {
+            anchor: 'top-left', monitor: 0, x: 501, y: 100, width: 250,
+        }));
+        await landed('min-distance close obstacle', config => {
+            const widget = config.widgets.find(item => item.id === obstacleId);
+            return widget?.x === 501 && widget.y === 100 && widget.width === 250;
+        });
+        const frame = editor.canvas.frame();
+        const gesture = editor.canvas.gesture;
+        const cardNow = () => editor.canvas.cards().find(item => item.entry.widget.id === cpu.id);
+        const obstacleNow = () =>
+            editor.canvas.cards().find(item => item.entry.widget.id === obstacleId);
+        let card = cardNow();
+        if (!check(card && obstacleNow(), 'min-distance close: the cards are not on the canvas'))
+            return;
+        check(Math.abs(card.x - (frame.area.x + 312)) < 1e-9 &&
+            Math.abs(card.y - (frame.area.y + 100)) < 1e-9,
+        `min-distance close: CPU card starts at ${card.x},${card.y}`);
+
+        // Move away, then back to the exact press point. The release must save
+        // the exact starting margins, not a projected/rounded variant.
+        let startX = frame.ox + (card.x + card.width / 2) * frame.scale;
+        let startY = frame.oy + (card.y + card.height / 2) * frame.scale;
+        gesture.emit('drag-begin', startX, startY);
+        let dx = (frame.area.x + 300 - card.x) * frame.scale;
+        gesture.emit('drag-update', dx, 0);
+        await sleep(50);
+        let moved = cardNow();
+        check(moved && Math.abs(moved.x - (frame.area.x + 300)) < 1e-9,
+            `min-distance close: away drag x is ${moved?.x}, expected ${frame.area.x + 300}`);
+        gesture.emit('drag-update', 0, 0);
+        await sleep(50);
+        moved = cardNow();
+        check(moved && Math.abs(moved.x - (frame.area.x + 312)) < 1e-9 &&
+            Math.abs(moved.y - (frame.area.y + 100)) < 1e-9,
+        `min-distance close: zero-delta drag moved to ${moved?.x},${moved?.y}`);
+        gesture.emit('drag-end', 0, 0);
+        await landed('min-distance close zero-delta saved', config => {
+            const widget = config.widgets.find(item => item.id === cpu.id);
+            return widget?.anchor === 'top-left' && widget.x === 312 && widget.y === 100;
+        });
+
+        // Moving closer resolves to the legal 4.5 px drawn gap.
+        await placeCpu(312);
+        card = cardNow();
+        startX = frame.ox + (card.x + card.width / 2) * frame.scale;
+        startY = frame.oy + (card.y + card.height / 2) * frame.scale;
+        gesture.emit('drag-begin', startX, startY);
+        dx = (frame.area.x + 316 - card.x) * frame.scale;
+        gesture.emit('drag-update', dx, 0);
+        await sleep(50);
+        moved = cardNow();
+        check(moved && Math.abs(moved.x - (frame.area.x + 309)) < 1e-9,
+            `min-distance close: closer drag x is ${moved?.x}, expected ${frame.area.x + 309}`);
+        const closerGap = obstacleNow().x - (moved.x + moved.width);
+        check(Math.abs(closerGap - 4.5) < 1e-9,
+            `min-distance close: closer gap is ${closerGap}, expected 4.5`);
+        gesture.emit('drag-end', dx, 0);
+        await landed('min-distance close closer saved', config => {
+            const widget = config.widgets.find(item => item.id === cpu.id);
+            return widget?.anchor === 'top-left' && widget.x === 309 && widget.y === 100;
+        });
+
+        // An away drag saves the same position the live drag showed; the release
+        // path must not re-apply a different constraint.
+        await placeCpu(312);
+        card = cardNow();
+        startX = frame.ox + (card.x + card.width / 2) * frame.scale;
+        startY = frame.oy + (card.y + card.height / 2) * frame.scale;
+        gesture.emit('drag-begin', startX, startY);
+        dx = (frame.area.x + 300 - card.x) * frame.scale;
+        gesture.emit('drag-update', dx, 0);
+        await sleep(50);
+        moved = cardNow();
+        check(moved && Math.abs(moved.x - (frame.area.x + 300)) < 1e-9,
+            `min-distance close: away release drag x is ${moved?.x}, expected ${frame.area.x + 300}`);
+        gesture.emit('drag-end', dx, 0);
+        await landed('min-distance close away saved', config => {
+            const widget = config.widgets.find(item => item.id === cpu.id);
+            return widget?.anchor === 'top-left' && widget.x === 300 && widget.y === 100;
+        });
+    } finally {
+        for (const id of added)
+            editor.removeWidget(id);
+        await landed('min-distance close widgets removed', config =>
+            added.every(id => !config.widgets.some(widget => widget.id === id)), 1000);
+        editor.apply(ops.setAppearance('scale', scaleBefore));
+        await landed('min-distance close scale restored', config =>
+            config.appearance.scale === scaleBefore);
+        dialog.pop_subpage();
+        await sleep(50);
+        steps.push('min-distance-already-close');
+    }
+}
+
 // Finding 3: a stack renders on its leader's monitor, so selecting a follower
 // whose stored monitor differs must show the leader's monitor, not an empty
 // canvas on the stored one.
@@ -1270,8 +1393,11 @@ async function everyType(dialog, editor) {
         check(id, `could not add ${type}`);
         const page = editor.openEditor(id);
         await until(() => page.get_mapped());
-        const entry = editor.scene.entry(id);
-        check(entry?.model?.layout, `${type}: no model layout`);
+        // Scene updates are budgeted (TICK_BUDGET_US), so a newly added card
+        // can legitimately get its model on the next tick rather than in the
+        // addWidget() call. Wait for it instead of assuming synchronous build.
+        check(await until(() => editor.scene.entry(id)?.model?.layout),
+            `${type}: no model layout`);
         check(editor.editing.groups.get_first_child() !== null, `${type}: empty form`);
         dialog.pop_subpage();
         await until(() => !page.get_mapped());
@@ -1459,6 +1585,7 @@ async function main() {
             await canvasResize(dialog, editor);
             await canvasStackResize(dialog, editor);
             await canvasMinDistance(dialog, editor);
+            await canvasMinDistanceAlreadyClose(dialog, editor);
             await canvasMixedMonitorStack(dialog, editor);
             await desktopPlacement(editor);
             await editorForms(dialog, editor);

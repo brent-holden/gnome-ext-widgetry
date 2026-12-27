@@ -113,6 +113,11 @@ any other extension's settings window first (one prefs window per host).
       drag on the follower. Every member must stop with at least 4 px
       clearance while the stack keeps its 12 px internal spacing. Check both
       the Settings preview and the desktop.
+- [ ] Already-too-close drag: start from a layout with two cards closer than
+      4 px. Begin a drag without moving: neither card may jump. Move away and
+      confirm the drag is allowed; move closer and confirm the card resolves
+      to a legal 4 px gap instead of ending closer. Repeat in the Settings
+      preview and on the desktop.
 - [ ] Rotating stack: three widgets in one stack, first member Rotate stack
       = 5. With Settings closed, one card shows and advances every 5 s;
       opening Settings shows all three stacked. Click an empty part of the

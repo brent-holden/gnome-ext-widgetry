@@ -276,7 +276,9 @@ GNOME Shell.
   have alignment gravity: they snap to nearby cards' edges and centres, with
   guide lines, vertically first and then horizontally. The 4 px minimum
   applies only while dragging: existing layouts are not reflowed and
-  resizing does not enforce it.
+  resizing does not enforce it. A card that already starts closer than 4 px
+  is not moved when the drag begins; the drag may keep that spacing or move
+  away, but moving closer is resolved to a legal gap.
 - The menu contains Starter, Minimal, and System layout presets and global
   appearance settings. **About Widgetry** is in the **Presets** group.
 - Changes are saved immediately; there is no Apply button.

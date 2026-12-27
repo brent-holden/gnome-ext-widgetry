@@ -245,7 +245,11 @@ hitTest(px, py) {
             members.push({id, height: card.height});
         this._drag = {
             id, x: card.x, y: card.y, width: card.width, height: card.height,
-            anchor: card.entry.widget.anchor, members, moved: false,
+            anchor: card.entry.widget.anchor,
+            // Exact integer margins at drag start. clearMargins() needs these
+            // rather than a marginsFor() round trip through the drawn origin.
+            startMargins: [card.entry.widget.x, card.entry.widget.y],
+            members, moved: false,
         };
         this.select(id);
         this._ctx.onSelect?.(id);
@@ -278,6 +282,13 @@ hitTest(px, py) {
         this._refreshDragMembers();
         const {area, scale} = this.frame();
         const drag = this._drag;
+        // A zero-delta drag keeps the exact drag-start origin. In particular,
+        // a card that already starts closer than MIN_WIDGET_GAP must not be
+        // snapped or projected just because a drag began on it.
+        if (dx === 0 && dy === 0) {
+            this._guides = [];
+            return [drag.x, drag.y];
+        }
         let x = roundHalfEven((drag.x + dx / scale) / SNAP) * SNAP;
         let y = roundHalfEven((drag.y + dy / scale) / SNAP) * SNAP;
         x = Math.min(Math.max(x, area.x), area.x + area.width - drag.width);
@@ -294,7 +305,11 @@ hitTest(px, py) {
             width: Math.max(0, area.width - drag.width),
             height: Math.max(0, area.height - drag.height),
         };
-        return keepApartGroup(snappedX, snappedY, members, others, MIN_WIDGET_GAP, bounds);
+        // The drag-start origin lets the constraint keep a pre-existing
+        // too-close card in place instead of projecting it to a legal spot.
+        return keepApartGroup(
+            snappedX, snappedY, members, others, MIN_WIDGET_GAP, bounds,
+            [drag.x, drag.y]);
     }
 
     // The moving group's rendered rects for integer margins, using the same
@@ -338,7 +353,8 @@ hitTest(px, py) {
             [x, y] = this.originFor(dx, dy, anchor);
         const [marginX, marginY] = clearMargins(
             anchor, x, y, drag.width, drag.height, area,
-            (a, mx, my) => this._dragRects(a, mx, my), this._gravityRects(), MIN_WIDGET_GAP);
+            (a, mx, my) => this._dragRects(a, mx, my), this._gravityRects(),
+            MIN_WIDGET_GAP, drag.startMargins, drag.anchor);
         return {anchor, x: marginX, y: marginY};
     }
 

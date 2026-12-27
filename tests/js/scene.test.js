@@ -64,31 +64,99 @@ describe('placement (ported from test_render.py)', () => {
 describe('minimum drag gap', () => {
     const obstacle = [100, 200, 250, 150];
 
+    // The shell draws cards at their actor-rounded origin (placeCard()), while
+    // prefs uses the raw layout origin. clearMargins() sees the drawn space.
+    const drawnRectsFor = (cardW, cardH, scale) => (anchor, mx, my) => {
+        const margin = 14 * scale;
+        const [x, y] = cardOrigin({anchor, x: mx, y: my}, cardW, cardH, AREA);
+        return [{
+            x: Math.round(x - margin) + margin,
+            y: Math.round(y - margin) + margin,
+            width: cardW, height: cardH,
+        }];
+    };
+    const rawRectsFor = (cardW, cardH) => (anchor, mx, my) => {
+        const [x, y] = cardOrigin({anchor, x: mx, y: my}, cardW, cardH, AREA);
+        return [{x, y, width: cardW, height: cardH}];
+    };
+    const horizontalGap = (rects, [ox, oy, ow, oh]) =>
+        Math.max(ox - (rects[0].x + rects[0].width), rects[0].x - (ox + ow));
+
     it('is 4 monitor pixels', () => {
         assertEqual(MIN_WIDGET_GAP, 4);
     });
 
+    // The WIP branch's keepApart() had a dead `area` argument:
+    // (x, y, cardW, cardH, others, area, gap, bounds). The supported API is
+    // (x, y, cardW, cardH, others, gap, bounds, start).
+    it('takes gap, bounds, then the drag-start origin', () => {
+        // 6th argument is the gap, not an unused area.
+        assertEqual(keepApart(0, 200, 250, 150, [obstacle], 10), [-160, 200]);
+        // 7th argument clips candidate generation to the work area.
+        assertEqual(keepApart(0, 200, 250, 150, [obstacle], 4,
+            {x: 0, y: 0, width: 1000, height: 1000}), [0, 46]);
+        // 8th argument is the leader origin when the drag began.
+        assertEqual(keepApart(351, 200, 250, 150, [obstacle], 4, null, [351, 200]),
+            [351, 200]);
+    });
+
     it('projects a straight-on drag to the nearest legal origin', () => {
-        assertEqual(keepApart(0, 200, 250, 150, [obstacle], AREA), [-154, 200]);
-        assertEqual(keepApart(300, 200, 250, 150, [obstacle], AREA), [354, 200]);
-        assertEqual(keepApart(225, 50, 250, 150, [obstacle], AREA), [225, 46]);
-        assertEqual(keepApart(225, 350, 250, 150, [obstacle], AREA), [225, 354]);
+        assertEqual(keepApart(0, 200, 250, 150, [obstacle]), [-154, 200]);
+        assertEqual(keepApart(300, 200, 250, 150, [obstacle]), [354, 200]);
+        assertEqual(keepApart(225, 50, 250, 150, [obstacle]), [225, 46]);
+        assertEqual(keepApart(225, 350, 250, 150, [obstacle]), [225, 354]);
     });
 
     it('discards candidates inside another obstacle', () => {
         assertEqual(
-            keepApart(300, 200, 250, 150, [obstacle, [400, 200, 100, 150]], AREA),
+            keepApart(300, 200, 250, 150, [obstacle, [400, 200, 100, 150]]),
             [300, 46]);
     });
 
     it('leaves an already clear drag point unchanged', () => {
-        assertEqual(keepApart(0, 0, 250, 150, [obstacle], AREA), [0, 0]);
+        assertEqual(keepApart(0, 0, 250, 150, [obstacle]), [0, 0]);
     });
 
     it('allows exactly 4 px of clearance', () => {
         assertEqual(
-            keepApart(309.5, 400, 187.5, 112.5, [[501, 400, 100, 100]], AREA),
+            keepApart(309.5, 400, 187.5, 112.5, [[501, 400, 100, 100]]),
             [309.5, 400]);
+    });
+
+    it('keeps an already-too-close card at its exact start on zero delta', () => {
+        const start = [351, 200]; // 1 px from the obstacle
+        assertEqual(keepApart(start[0], start[1], 250, 150, [obstacle], 4, null, start),
+            start);
+        // Fractional origins (the shell's actor-rounded drawn origin) must be
+        // just as stable; re-deriving margins must not move them.
+        const fractional = [310.5, 400.25];
+        assertEqual(
+            keepApart(fractional[0], fractional[1], 187.5, 112.5,
+                [[501, 400, 100, 100]], 4, null, fractional),
+            fractional);
+    });
+
+    it('prevents an already-too-close card from moving closer', () => {
+        const start = [351, 200]; // 1 px from the obstacle
+        const result = keepApart(349, 200, 250, 150, [obstacle], 4, null, start);
+        assertEqual(result, [354, 200]);
+        assert(result[0] - (obstacle[0] + obstacle[2]) >= MIN_WIDGET_GAP,
+            `closer drag ended at ${result}`);
+    });
+
+    it('allows an already-too-close card to move away or slide', () => {
+        const start = [351, 200]; // 1 px from the obstacle
+        // Still under 4 px, but farther away: allowed, not projected.
+        assertEqual(keepApart(353, 200, 250, 150, [obstacle], 4, null, start),
+            [353, 200]);
+        // Lateral movement at the starting clearance is allowed too.
+        assertEqual(keepApart(351, 210, 250, 150, [obstacle], 4, null, start),
+            [351, 210]);
+    });
+
+    it('keeps the hard gap when the drag started clear', () => {
+        assertEqual(keepApart(300, 200, 250, 150, [obstacle], 4, null, [0, 0]),
+            [354, 200]);
     });
 
     it('constrains the whole moving stack, not just its leader', () => {
@@ -100,6 +168,31 @@ describe('minimum drag gap', () => {
         // y=308 and overlap the third card. The group stops at y=104, putting
         // the follower bottom at 296, exactly 4 px above the obstacle.
         assertEqual(keepApartGroup(0, 196, members, [[0, 300, 250, 100]]), [0, 104]);
+    });
+
+    it('keeps a too-close stack at its exact start on zero delta', () => {
+        const members = [
+            {dx: 0, dy: 0, width: 250, height: 100},
+            {dx: 0, dy: 112, width: 250, height: 80},
+        ];
+        const others = [[0, 300, 250, 100]];
+        assertEqual(keepApartGroup(0, 196, members, others, 4, null, [0, 196]),
+            [0, 196]);
+    });
+
+    it('prevents a too-close stack moving closer but allows moving away', () => {
+        const members = [
+            {dx: 0, dy: 0, width: 250, height: 100},
+            {dx: 0, dy: 112, width: 250, height: 80},
+        ];
+        const others = [[0, 300, 250, 100]];
+        // Deeper inside the follower's forbidden rect: resolve to a legal
+        // origin (the follower ends exactly 4 px above the obstacle).
+        assertEqual(keepApartGroup(0, 198, members, others, 4, null, [0, 196]),
+            [0, 104]);
+        // Shallower: still too close, but allowed because it is no worse.
+        assertEqual(keepApartGroup(0, 192, members, others, 4, null, [0, 196]),
+            [0, 192]);
     });
 
     it('repairs fractional-scale rounding to a 4.5 px drawn gap', () => {
@@ -146,6 +239,118 @@ describe('minimum drag gap', () => {
                 {anchor, x: margins[0], y: margins[1]}, cardW, cardH, AREA);
             assertEqual(axisGap(x, y, other, axis), 4.5, `${anchor} repaired gap`);
         }
+    });
+
+    it('returns the exact start margins for a zero-delta fractional-scale drag', () => {
+        const scale = 0.75;
+        const cardW = 250 * scale;
+        const cardH = 150 * scale;
+        const rectsFor = drawnRectsFor(cardW, cardH, scale);
+        const other = [501, 100, 100, 100];
+        // Margins [309,100] draw at [309.5,132.5], exactly 4 px away.
+        assertEqual(rectsFor('top-left', 309, 100)[0].x, 309.5);
+        assertEqual(
+            clearMargins('top-left', 309.5, 132.5, cardW, cardH, AREA,
+                rectsFor, [other], MIN_WIDGET_GAP, [309, 100], 'top-left'),
+            [309, 100]);
+    });
+
+    it('keeps an already-too-close fractional-scale drag in place on zero delta', () => {
+        const scale = 0.75;
+        const cardW = 250 * scale;
+        const cardH = 150 * scale;
+        const rectsFor = drawnRectsFor(cardW, cardH, scale);
+        // The obstacle is drawn geometry too: a card at x=501 draws at 501.5.
+        const other = [501.5, 100, 100, 100];
+        // Margins [312,100] draw at [312.5,132.5], only 1.5 px away.
+        assertEqual(horizontalGap(rectsFor('top-left', 312, 100), other), 1.5);
+        assertEqual(
+            clearMargins('top-left', 312.5, 132.5, cardW, cardH, AREA,
+                rectsFor, [other], MIN_WIDGET_GAP, [312, 100], 'top-left'),
+            [312, 100]);
+    });
+
+    it('resolves a closer fractional-scale drag to legal integer margins', () => {
+        const scale = 0.75;
+        const cardW = 250 * scale;
+        const cardH = 150 * scale;
+        const rectsFor = drawnRectsFor(cardW, cardH, scale);
+        const other = [501.5, 100, 100, 100];
+        const margins = clearMargins('top-left', 313.5, 132.5, cardW, cardH, AREA,
+            rectsFor, [other], MIN_WIDGET_GAP, [312, 100], 'top-left');
+        assertEqual(margins, [309, 100]);
+        assertEqual(horizontalGap(rectsFor('top-left', margins[0], margins[1]), other),
+            4.5);
+    });
+
+    it('allows an already-too-close fractional-scale drag to move away', () => {
+        const scale = 0.75;
+        const cardW = 250 * scale;
+        const cardH = 150 * scale;
+        const rectsFor = drawnRectsFor(cardW, cardH, scale);
+        const other = [501.5, 100, 100, 100];
+        // Drawn gap 3.5 px: still under 4 px, but farther than the 1.5 px start.
+        const margins = clearMargins('top-left', 310.5, 132.5, cardW, cardH, AREA,
+            rectsFor, [other], MIN_WIDGET_GAP, [312, 100], 'top-left');
+        assertEqual(margins, [310, 100]);
+        assertEqual(horizontalGap(rectsFor('top-left', margins[0], margins[1]), other),
+            3.5);
+    });
+
+    it('does not force an away target to a legal gap after rounding', () => {
+        const cardW = 250 * 0.75;
+        const cardH = 150 * 0.75;
+        const rectsFor = rawRectsFor(cardW, cardH);
+        const other = [501, 100, 100, 100];
+        // Raw start [312,100] is 1.5 px away. The continuous target 311.5 is
+        // farther away but rounds back to the start margin. It must remain
+        // start-relative, not be projected to the legal 4.5 px position.
+        const margins = clearMargins('top-left', 311.5, 132, cardW, cardH, AREA,
+            rectsFor, [other], MIN_WIDGET_GAP, [312, 100], 'top-left');
+        assertEqual(margins, [312, 100]);
+        assertEqual(horizontalGap(rectsFor('top-left', margins[0], margins[1]), other),
+            1.5);
+    });
+
+    it('constrains every stack member on the integer path', () => {
+        const cardW = 250;
+        const cardH = 100;
+        const members = [{id: 'a', height: 100}, {id: 'b', height: 80}];
+        const rectsFor = (anchor, mx, my) => {
+            const [x, y] = cardOrigin({anchor, x: mx, y: my}, cardW, cardH, AREA);
+            return stackRects(anchor, x, y, cardW, cardH, members, 12)
+                .map(rect => ({x: rect.x, y: rect.y, width: rect.width, height: rect.height}));
+        };
+        const others = [[100, 326, 250, 100]];
+        const start = [100, 100]; // follower is 2 px above the obstacle
+        // Zero delta stays exactly put.
+        assertEqual(
+            clearMargins('top-left', 100, 132, cardW, cardH, AREA,
+                rectsFor, others, MIN_WIDGET_GAP, start, 'top-left'),
+            [100, 100]);
+        // Moving down is closer: the follower must end exactly 4 px away.
+        assertEqual(
+            clearMargins('top-left', 100, 134, cardW, cardH, AREA,
+                rectsFor, others, MIN_WIDGET_GAP, start, 'top-left'),
+            [100, 98]);
+        // Moving up is allowed, even though it remains a start-relative move.
+        assertEqual(
+            clearMargins('top-left', 100, 128, cardW, cardH, AREA,
+                rectsFor, others, MIN_WIDGET_GAP, start, 'top-left'),
+            [100, 96]);
+    });
+
+    it('does not reuse the old anchor margins when a release re-anchors', () => {
+        const rectsFor = rawRectsFor(250, 150);
+        // No legal origin exists inside the work area, so the result comes
+        // from the re-anchor fallback. Start margins [100,100] belong to
+        // bottom-right; the start origin is [1570,830], which is [100,798]
+        // when expressed from top-right.
+        const others = [[0, 0, 1920, 1080]];
+        assertEqual(
+            clearMargins('top-right', 900, 400, 250, 150, AREA,
+                rectsFor, others, MIN_WIDGET_GAP, [100, 100], 'bottom-right'),
+            [100, 798]);
     });
 
     it('returns a clear integer base unchanged', () => {

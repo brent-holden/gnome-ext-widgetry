@@ -1279,6 +1279,103 @@ async function minDistanceSingleCard() {
     }
 }
 
+// A card that already starts closer than 4 px must not teleport on a
+// zero-delta drag. Moving closer resolves to a legal gap; moving away stays
+// allowed even when the result is still under 4 px. Both the live drag and the
+// release path are checked.
+async function minDistanceAlreadyClose() {
+    const path = GLib.getenv('HELPER_MIN_DISTANCE_CONFIG');
+    if (!check(Boolean(path), 'min-distance close: no single-card config path'))
+        return;
+    const original = readConfig();
+    const fake = new FakeConfigurator();
+    const setDragX = async x => {
+        // Wait until the extension has loaded the current file. A release
+        // writes through the configurator asynchronously, and writing the
+        // same text the extension already holds would be ignored.
+        const [, bytes] = GLib.file_get_contents(configPath);
+        const text = new TextDecoder().decode(bytes);
+        await until(() => desktop()?._configText === text, 3000);
+        const config = JSON.parse(text);
+        const widget = config.widgets.find(item => item.id === 'm-drag');
+        widget.anchor = 'top-left';
+        widget.x = x;
+        widget.y = 100;
+        writeFile(configPath, JSON.stringify(config));
+        const placed = await until(() => {
+            const entry = entries().find(item => item.widget.id === 'm-drag');
+            return entry?.widget.x === x && entry.widget.y === 100 && entry.model;
+        }, 10000);
+        check(placed, `min-distance close: could not place m-drag at ${x}`);
+        await settled();
+    };
+    const savedDrag = () => readConfig()?.widgets?.find(item => item.id === 'm-drag');
+    try {
+        await loadMinDistanceFixture(path);
+        await setDragX(312);
+        let shell = desktop();
+        check(await until(() => shell._editMode === true, 3000),
+            'min-distance close: the configurator did not enable edit mode');
+        let drag = entries().find(entry => entry.widget.id === 'm-drag');
+        let obstacle = entries().find(entry => entry.widget.id === 'm-obstacle');
+        if (!check(Boolean(drag && obstacle), 'min-distance close: fixtures missing'))
+            return;
+        let gap = clearance(drawnRect(drag), drawnRect(obstacle));
+        check(Math.abs(gap.dx - 1.5) < 1e-9,
+            `min-distance close: start gap is ${JSON.stringify(gap)}, expected 1.5`);
+
+        // Move away (clear of gravity's alignment threshold), then back to the
+        // exact press point. Both the live drag and the release must keep the
+        // exact starting margins.
+        check(shell._beginDrag(drag, 100, 100), 'min-distance close: could not start the drag');
+        shell._moveDrag(88, 100);
+        check(drag.widget.x === 300,
+            `min-distance close: away drag x is ${drag.widget.x}, expected 300`);
+        shell._moveDrag(100, 100);
+        check(drag.widget.x === 312 && drag.widget.y === 100,
+            `min-distance close: zero-delta drag moved to ${drag.widget.x},${drag.widget.y}`);
+        shell._finishDrag(100, 100);
+        check(await until(() => {
+            const widget = savedDrag();
+            return widget?.anchor === 'top-left' && widget.x === 312 && widget.y === 100;
+        }, 3000), 'min-distance close: zero-delta release did not save the exact start');
+
+        // Moving closer resolves to the legal 4.5 px drawn gap on release too.
+        await setDragX(312);
+        shell = desktop();
+        drag = entries().find(entry => entry.widget.id === 'm-drag');
+        obstacle = entries().find(entry => entry.widget.id === 'm-obstacle');
+        check(shell._beginDrag(drag, 100, 100),
+            'min-distance close: could not restart the drag');
+        shell._moveDrag(106, 100);
+        check(drag.widget.x === 309,
+            `min-distance close: closer drag x is ${drag.widget.x}, expected 309`);
+        gap = clearance(drawnRect(drag), drawnRect(obstacle));
+        check(Math.abs(gap.dx - 4.5) < 1e-9,
+            `min-distance close: closer gap is ${JSON.stringify(gap)}, expected 4.5`);
+        shell._finishDrag(106, 100);
+        check(await until(() => savedDrag()?.x === 309, 3000),
+            'min-distance close: the closer release was not saved at a legal gap');
+
+        // An away drag must save the same position the live drag showed; the
+        // release path must not re-apply a different constraint.
+        await setDragX(312);
+        shell = desktop();
+        drag = entries().find(entry => entry.widget.id === 'm-drag');
+        check(shell._beginDrag(drag, 100, 100),
+            'min-distance close: could not start the away release drag');
+        shell._moveDrag(88, 100);
+        check(drag.widget.x === 300,
+            `min-distance close: away release drag x is ${drag.widget.x}, expected 300`);
+        shell._finishDrag(88, 100);
+        check(await until(() => savedDrag()?.x === 300, 3000),
+            'min-distance close: the away release did not save the live position');
+    } finally {
+        fake.destroy();
+        await restoreMainConfig(original);
+    }
+}
+
 // A stack moves as a rigid group; every member, not just the leader, must
 // keep 4 px from the third card. The drag starts on the follower and must map
 // to the leader.
@@ -1480,6 +1577,7 @@ async function minDistanceMixedMonitor() {
 
 async function minDistanceCoverage() {
     await minDistanceSingleCard();
+    await minDistanceAlreadyClose();
     await minDistanceStack();
     await minDistanceMixedMonitor();
     steps.push('min-distance');

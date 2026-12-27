@@ -1246,6 +1246,13 @@ export class Desktop {
         const cardH = drag.entry.height * scale;
         const dx = x - drag.startX;
         const dy = y - drag.startY;
+        // A zero-delta drag keeps the exact drag-start origin. In particular,
+        // a card that already starts closer than MIN_WIDGET_GAP must not be
+        // snapped or projected just because a drag began on it.
+        if (dx === 0 && dy === 0) {
+            drag.guides = [];
+            return [drag.cardX, drag.cardY];
+        }
         let cx = area.x + roundHalfEven((drag.cardX + dx - area.x) / DRAG_SNAP) * DRAG_SNAP;
         let cy = area.y + roundHalfEven((drag.cardY + dy - area.y) / DRAG_SNAP) * DRAG_SNAP;
         const maxX = Math.max(area.x, area.x + area.width - cardW);
@@ -1263,7 +1270,11 @@ export class Desktop {
             width: Math.max(0, area.width - cardW),
             height: Math.max(0, area.height - cardH),
         };
-        return keepApartGroup(snappedX, snappedY, members, others, MIN_WIDGET_GAP, bounds);
+        // The drag-start origin keeps a pre-existing too-close card in place
+        // instead of projecting it to a legal spot on the first motion event.
+        return keepApartGroup(
+            snappedX, snappedY, members, others, MIN_WIDGET_GAP, bounds,
+            [drag.cardX, drag.cardY]);
     }
 
     // Other cards' rects on the dragged card's rendered monitor. Stack
@@ -1366,7 +1377,8 @@ export class Desktop {
         const [mx, my] = clearMargins(
             anchor, cx, cy, cardW, cardH, area,
             (a, amx, amy) => this._dragRects(a, amx, amy),
-            this._clearanceRects(drag), MIN_WIDGET_GAP);
+            this._clearanceRects(drag), MIN_WIDGET_GAP,
+            [drag.original.x, drag.original.y], drag.original.anchor);
         entry.widget.x = mx;
         entry.widget.y = my;
         // Followers are laid out from the leader, so relayout and reposition
@@ -1437,7 +1449,8 @@ export class Desktop {
             const [mx, my] = clearMargins(
                 anchor, cx, cy, cardW, cardH, area,
                 (a, amx, amy) => this._dragRects(a, amx, amy),
-                this._clearanceRects(drag), MIN_WIDGET_GAP);
+                this._clearanceRects(drag), MIN_WIDGET_GAP,
+                [drag.original.x, drag.original.y], drag.original.anchor);
             entry.widget.anchor = anchor;
             entry.widget.x = mx;
             entry.widget.y = my;
