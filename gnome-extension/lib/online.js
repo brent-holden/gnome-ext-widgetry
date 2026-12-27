@@ -10,6 +10,10 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 
+import {
+    ALERTS_MIN_INTERVAL, alertError, alertsUrl, parseAlerts, parseCacheHeaders,
+    retryAfterSeconds,
+} from './alerts.js';
 import {isApproved, pluginApprovalId} from './approvals.js';
 import {getSecret} from './credentials.js';
 import {BLOCKED, offline, soupFetch} from './http.js';
@@ -24,7 +28,8 @@ import {openMeteo} from './weatherproviders.js';
 
 // The HTTP helpers live in lib/http.js; re-export them so existing imports
 // (and tests) keep working.
-export {BLOCKED, offline, redirectTarget, soupFetch} from './http.js';
+export {BLOCKED, offline, redirectTarget, soupFetch, soupFetchWithHeaders} from './http.js';
+export {Notifier} from './notifier.js';
 
 const MIN_INTERVAL = 60;
 const MAX_FILE = 1024 * 1024;
@@ -46,6 +51,8 @@ function statusError(status) {
         return failure('auth');
     if (status === 404)
         return failure('not-found');
+    if (status === 429)
+        return failure('rate-limited');
     return failure('bad-reply');
 }
 
@@ -219,8 +226,11 @@ const ok = status => status !== null && status >= 200 && status < 300;
 // injectable for tests (soupFetch, imapStatus and getSecret by default).
 export class Online {
     constructor(onUpdate, {fetch = null, imap = null, secret = getSecret, weatherProvider = openMeteo,
-        command = null} = {}) {
+        command = null, onAlerts = null, onAlert = null, notifyAlerts = null} = {}) {
         this._onUpdate = onUpdate;
+        // The desktop observes newly active alerts for opt-in notifications;
+        // prefs constructs Online without a handler and never notifies.
+        this._onAlerts = onAlerts ?? onAlert ?? notifyAlerts;
         this._secret = secret;
         this._weatherProvider = weatherProvider ?? openMeteo;
         this._piholeSids = new Map();
@@ -229,6 +239,8 @@ export class Online {
         this._keys = new Map(); // widget id -> its last cache key, for refresh()
         this._pluginRefresh = new Map(); // plugin id -> the manifest's shortest refresh
         this._radarImages = new Map(); // radar cache key -> {time, path} of the newest image
+        this._alertPacing = new Map(); // alert cache key -> total interval from response cache headers
+        this._alertObservations = new Map(); // widget id -> last observed fetch/settings
         this._factor = 1;
         this._cancellable = new Gio.Cancellable();
         this._session = null;
@@ -248,6 +260,7 @@ export class Online {
         this._throttle.destroy();
         this._session?.abort();
         this._session = null;
+        this._alertObservations.clear();
         this._commandProviders?.destroy();
         this._commandProviders = null;
         this._onUpdate = null;
@@ -269,8 +282,14 @@ export class Online {
     // Fetches a widget's data again at its next update.
     refresh(widget) {
         const key = this._keys.get(widget.id);
-        if (key !== undefined)
-            this._throttle.expire(key);
+        if (key === undefined)
+            return;
+        // A manual refresh must not turn into an early poll when a provider
+        // told us the response is still fresh (NWS Cache-Control/Expires).
+        const pacing = this._alertPacing.get(key);
+        if (pacing && pacing.next_at > now())
+            return;
+        this._throttle.expire(key);
     }
 
     _get(key, widget, producer, minimum = MIN_INTERVAL) {
@@ -284,6 +303,36 @@ export class Online {
     async _body(url, headers = {}) {
         const [status, body] = await this._fetch(url, {headers});
         return ok(status) ? body : null;
+    }
+
+    setAlertHandler(handler) {
+        this._onAlerts = typeof handler === 'function' ? handler : null;
+        this._alertObservations.clear();
+    }
+
+    // Observation is deliberately outside the shared fetch producer: every
+    // alerts widget sees the same cached response, but applies its own
+    // notify/threshold settings and establishes its own baseline. Repeating an
+    // unchanged observation is cheap, so a scene refresh does not resync it.
+    _observeAlerts(widget, cacheKey, data) {
+        if (!this._onAlerts || !Array.isArray(data?.alerts))
+            return;
+        const signature = JSON.stringify([
+            cacheKey,
+            data.updated_at ?? null,
+            widget.options.notify === true,
+            widget.options.notify_severity ?? 'severe',
+            data.alerts.map(alert => alert.id).join('|'),
+        ]);
+        if (this._alertObservations.get(widget.id) === signature)
+            return;
+        this._alertObservations.set(widget.id, signature);
+        try {
+            const pending = this._onAlerts(widget, data.alerts);
+            pending?.catch?.(() => {});
+        } catch (_error) {
+            // Notifications are best-effort and never break the card.
+        }
     }
 
     data(widget) {
@@ -350,6 +399,62 @@ export class Online {
         const url = provider.airQualityUrl(options.latitude, options.longitude);
         return this._get(`air_quality:${url}`, widget,
             async () => provider.parseAirQuality(await this._body(url)), 600);
+    }
+
+    _alerts(widget, options) {
+        const {latitude, longitude} = options;
+        if (typeof latitude !== 'number' || typeof longitude !== 'number')
+            return null;
+        if (offline())
+            return {...failure('offline'), cache: {interval: ALERTS_MIN_INTERVAL}};
+        const point = `${latitude.toFixed(4)},${longitude.toFixed(4)}`;
+        // The throttle key is an in-memory fingerprint, not a coordinate
+        // filename; the request itself is the only place coordinates go.
+        const key = `alerts:${fingerprint(point)}`;
+        const url = alertsUrl(latitude, longitude);
+        const interval = this._alertPacing.get(key)?.interval ?? ALERTS_MIN_INTERVAL;
+        const data = this._get(key, widget, async () => {
+            const started = now();
+            const [status, body, response] = await this._fetch(url, {
+                headers: {Accept: 'application/geo+json', 'User-Agent': USER_AGENT},
+                includeHeaders: true,
+            });
+            const received = now();
+            if (!ok(status)) {
+                const error = alertError(status, body ? decodeText(body) : null);
+                const retry = retryAfterSeconds(response, received);
+                const wait = Math.max(ALERTS_MIN_INTERVAL, retry ?? 0);
+                // Throttle intervals start when the request starts; include
+                // the elapsed request time so we never poll before Retry-After.
+                const throttle = Math.ceil(wait + (received - started));
+                this._alertPacing.set(key, {interval: throttle, next_at: received + wait});
+                return {
+                    ...failure(error), updated_at: received,
+                    cache: {interval: wait, retry_at: received + wait, retry_after: retry},
+                };
+            }
+            const parsed = parseAlerts(body, received);
+            if (parsed === null) {
+                this._alertPacing.set(key, {
+                    interval: Math.ceil(ALERTS_MIN_INTERVAL + (received - started)),
+                    next_at: received + ALERTS_MIN_INTERVAL,
+                });
+                return {
+                    ...failure('bad-reply'), updated_at: received,
+                    cache: {interval: ALERTS_MIN_INTERVAL, retry_at: received + ALERTS_MIN_INTERVAL},
+                };
+            }
+            const cache = parseCacheHeaders(response, received);
+            const wait = Math.max(ALERTS_MIN_INTERVAL, cache.ttl ?? 0);
+            const throttle = Math.ceil(wait + (received - started));
+            this._alertPacing.set(key, {interval: throttle, next_at: received + wait});
+            return {
+                alerts: parsed, updated_at: received,
+                cache: {...cache, interval: wait, started_at: started},
+            };
+        }, interval);
+        this._observeAlerts(widget, key, data);
+        return data;
     }
 
     _radar(widget, options) {

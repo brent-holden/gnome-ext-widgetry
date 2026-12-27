@@ -1,0 +1,31 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.example.advisory",
+      "type": "Feature",
+      "geometry": null,
+      "properties": {
+        "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.example.advisory",
+        "id": "urn:oid:2.49.0.1.840.0.example.advisory",
+        "areaDesc": "Example Valley",
+        "sent": "2026-12-27T08:30:00-05:00",
+        "effective": "2026-12-27T09:00:00-05:00",
+        "expires": "2099-12-27T21:00:00-05:00",
+        "status": "Actual",
+        "messageType": "Alert",
+        "category": "Met",
+        "severity": "Minor",
+        "certainty": "Likely",
+        "urgency": "Expected",
+        "event": "Wind Advisory",
+        "senderName": "NWS Example Forecast Office",
+        "headline": "Wind Advisory issued for gusty west winds",
+        "description": "West winds 20 to 30 mph with gusts up to 45 mph expected.",
+        "instruction": "Secure loose outdoor objects. Use extra caution when driving.",
+        "response": "Execute",
+        "references": []
+      }
+    }
+  ]
+}

@@ -129,6 +129,13 @@ export const WIDGET_DEFAULTS = {
         title: 'Rain Radar', refresh: 600,
         options: {location: '', latitude: null, longitude: null, area: 'local', basemap: 'dark'},
     },
+    alerts: {
+        title: 'Weather Alerts', refresh: 900,
+        options: {
+            location: '', latitude: null, longitude: null,
+            notify: false, notify_severity: 'severe',
+        },
+    },
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -216,7 +223,7 @@ export const WIDGET_TYPES = [
     'rss', 'server_status', 'air_quality', 'sports', 'iss', 'stargazing',
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole',
     'syncthing', 'email', 'packages', 'tasks', 'backup', 'pomodoro',
-    'clipboard', 'photo', 'plugin', 'radar',
+    'clipboard', 'photo', 'plugin', 'radar', 'alerts',
 ];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
 export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
@@ -306,7 +313,8 @@ function normalizeWidget(raw) {
                 (options[key] === '' || pattern.test(options[key]))))
             options[key] = defaults.options[key];
     }
-    for (const key of ['index', 'league', 'provider', 'units_fallback', 'weather_provider']) {
+    for (const key of ['index', 'league', 'provider', 'units_fallback', 'weather_provider',
+        'notify_severity']) {
         if (key in options && !OPTION_CHOICES[key].includes(options[key]))
             options[key] = defaults.options[key];
     }
@@ -451,6 +459,7 @@ const OPTION_CHOICES = {
     units: ['auto', 'celsius', 'fahrenheit'],
     units_fallback: ['celsius', 'fahrenheit'],
     weather_provider: ['open-meteo', 'met-norway'],
+    notify_severity: ['moderate', 'severe', 'extreme'],
     target: ['gateway', 'internet', 'custom'],
     sort: ['cpu', 'memory'],
     parse: ['text', 'number', 'lines'],

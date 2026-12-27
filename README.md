@@ -87,7 +87,7 @@ mockup.
 
 ## What it can show
 
-Forty-eight widgets, plus community plugins:
+Forty-nine widgets, plus community plugins:
 
 ![Eleven more widgets on GNOME Shell 51](docs/more-widgets-dark.jpg)
 
@@ -100,6 +100,9 @@ Forty-eight widgets, plus community plugins:
 - Weather: current conditions, today's high and low, and a three-day forecast;
   choose Open-Meteo or MET Norway, and click the card for that provider's
   forecast (Windy or [yr.no](https://www.yr.no))
+- Severe weather alerts: active US National Weather Service watches, warnings,
+  and advisories for the chosen city, with severity, urgency, times, area, and
+  safety instructions; optional notifications for new alerts
 - Wind: current speed and gusts, a compass showing where the wind blows,
   the strongest wind and gusts in the next 24 hours, and an hourly forecast;
   click it for a live wind map on [Windy](https://www.windy.com)
@@ -319,6 +322,7 @@ the online and account widgets below is read on this computer.
 | Top Processes, CPU Cores, Disk Activity | `/proc` | No |
 | Sun & Moon | Calculated from the chosen city's coordinates | Only the one-time city search |
 | Weather | [Open-Meteo](https://open-meteo.com) (default) or [MET Norway](https://www.met.no/), your choice | The chosen city's coordinates and units, to the selected provider only |
+| Severe Weather Alerts | [US National Weather Service](https://www.weather.gov/documentation/services-web-api) active alerts for the chosen point | The chosen city's coordinates (4 decimals), to api.weather.gov only. US and territories only |
 | Next Meeting | The same event list as Calendar | No |
 | Stocks | [Yahoo Finance](https://finance.yahoo.com)'s chart API | The ticker symbols you entered |
 | News Feeds | Each feed address you entered | A request to each feed's site |
@@ -355,7 +359,7 @@ Online widgets send only what the table lists, with the same generic
 `Widgetry/<version> (+https://github.com/brent-holden/widgetry)` user agent as
 weather. Each reply is capped at 2 MiB and parsed as data; nothing in it is
 run. Requests are shared between cards with the same settings and made at most
-once a minute (less often for forecasts).
+once a minute (less often for forecasts and alerts).
 
 ## Weather and privacy
 
@@ -399,6 +403,38 @@ Open-Meteo, even when the Weather card uses MET Norway.
   city's coordinates in your browser: Windy for Open-Meteo or yr.no for MET
   Norway. Clicking the Wind card opens Windy's wind map. Nothing is sent to
   either site until you click.
+
+### Severe weather alerts (United States)
+
+The Weather Alerts card uses the [National Weather Service API](https://www.weather.gov/documentation/services-web-api)
+at `api.weather.gov`, which needs no API key. It covers the United States and
+its territories; **it does not provide European or worldwide alerts**. The
+selected city's coordinates (four decimal places) are sent to NWS with the
+same project user agent as the other online widgets. Alert text and geometry
+are never executed. Responses stay in memory; there is no coordinate-bearing
+alert cache file.
+
+NWS alerts are checked about every 15 minutes, and later when the response's
+`Cache-Control`/`Expires` says the data is fresh for longer. HTTP 429/503
+`Retry-After` is honored. Cancelled and expired alerts are removed, and
+updates replace the alerts they reference. The card distinguishes no alerts,
+being outside NWS coverage, offline mode, and provider errors. Clicking an
+alert opens its official NWS alert record.
+
+Desktop notifications are **off by default**. If you turn them on, choose a
+severity threshold (moderate, severe, or extreme). The first successful check
+only establishes a baseline, so alerts already active when the card starts do
+not announce themselves. Later alerts are deduplicated by event, area, start
+time, and notification eligibility; the small state file
+`$XDG_STATE_HOME/widgetry/notifications.json` stores only opaque hashes and
+timestamps, never alert text or coordinates.
+
+**European follow-up decision:** [MeteoAlarm](https://www.meteoalarm.org/) was
+evaluated as a possible second provider. Its legacy country Atom feeds need a
+region-mapping and feed-parser design. The newer MeteoGate EDR API does offer
+GeoJSON spatio-temporal queries, but it requires an API key and a separate
+provider/authentication and terms design. MeteoAlarm support is therefore
+deferred to a follow-up task; this release does not claim European coverage.
 
 ## Configuration
 
@@ -533,11 +569,12 @@ Examples and how to write one are in [plugins/](plugins/README.md).
   graphics card shows "Asleep" instead of being woken up to read it.
 - Top Processes sums memory across an app's processes, so shared memory is
   counted more than once, as in most process lists.
-- Weather and Wind need a network connection. Weather depends on the selected
-  provider (Open-Meteo or MET Norway); Wind, air quality, and stargazing cloud
-  cover depend on Open-Meteo being available. The city search returns the
-  service's best matches; pick the right one from the list when names are
-  ambiguous.
+- Weather, Wind, and Weather Alerts need a network connection. Weather depends
+  on the selected provider (Open-Meteo or MET Norway); Wind, air quality, and
+  stargazing cloud cover depend on Open-Meteo being available. Weather Alerts
+  uses NWS and is limited to the US and its territories; MeteoAlarm/European
+  coverage is a separate follow-up. The city search returns the service's best
+  matches; pick the right one from the list when names are ambiguous.
 - The Settings preview follows the real work area published by the extension,
   including hidden or moved panels. Without the extension it falls back to a
   standard top bar.

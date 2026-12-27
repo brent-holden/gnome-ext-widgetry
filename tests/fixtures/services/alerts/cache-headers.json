@@ -1,0 +1,62 @@
+{
+  "source": "Synthetic Cache-Control/Expires cases based on RFC 9111 and the NWS API responses observed during the phase 4a public smoke test",
+  "scenarios": {
+    "max-age-with-age": {
+      "now": 1798372800,
+      "headers": {
+        "cache-control": "public, max-age=1800",
+        "age": "60"
+      },
+      "expected_expires_at": 1798374540,
+      "expected_ttl": 1740
+    },
+    "expires-http-date": {
+      "now": 1798372800,
+      "headers": {
+        "expires": "Sat, 27 Dec 2026 12:30:00 GMT"
+      },
+      "expected_expires_at": 1798374600,
+      "expected_ttl": 1800
+    },
+    "no-cache": {
+      "now": 1798372800,
+      "headers": {
+        "cache-control": "no-cache, max-age=600"
+      },
+      "expected_expires_at": 1798372800,
+      "expected_ttl": 0
+    },
+    "no-store": {
+      "now": 1798372800,
+      "headers": {
+        "cache-control": "no-store"
+      },
+      "expected_expires_at": 1798372800,
+      "expected_ttl": 0,
+      "expected_no_store": true
+    },
+    "retry-after-seconds": {
+      "now": 1798372800,
+      "headers": {
+        "retry-after": "120"
+      },
+      "expected_retry_after": 120
+    },
+    "retry-after-http-date": {
+      "now": 1798372800,
+      "headers": {
+        "retry-after": "Sat, 27 Dec 2026 12:02:00 GMT"
+      },
+      "expected_retry_after": 120
+    },
+    "max-age-precedes-expires": {
+      "now": 1798372800,
+      "headers": {
+        "cache-control": "max-age=300",
+        "expires": "Sat, 27 Dec 2026 13:00:00 GMT"
+      },
+      "expected_expires_at": 1798373100,
+      "expected_ttl": 300
+    }
+  }
+}

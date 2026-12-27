@@ -2,6 +2,7 @@
 # scripts/make-zip.sh and tests/prefs/host-env.sh;
 # tests/js/metadata.test.js requires it to equal gnome-extension/ exactly.
 extension.js
+lib/alerts.js
 lib/approvals.js
 lib/a11y.js
 lib/art.js
@@ -18,6 +19,7 @@ lib/gallery.js
 lib/http.js
 lib/io.js
 lib/livecards.js
+lib/notifier.js
 lib/online.js
 lib/optionspec.js
 lib/photos.js

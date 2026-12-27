@@ -1,0 +1,31 @@
+{
+ "schema_version": 1,
+ "appearance": {
+  "theme": "dark",
+  "accent": "teal",
+  "scale": 0.75,
+  "opacity": 0.9,
+  "blur": true
+ },
+ "widgets": [
+  {
+   "id": "cov-alerts",
+   "type": "alerts",
+   "title": "Weather Alerts",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 16,
+   "y": 16,
+   "width": 250,
+   "refresh": 900,
+   "enabled": true,
+   "options": {
+    "location": "",
+    "latitude": null,
+    "longitude": null,
+    "notify": false,
+    "notify_severity": "severe"
+   }
+  }
+ ]
+}

@@ -973,3 +973,13 @@ export function basemapUrl(style, zoom, x, y) {
 export function radarTileUrl(host, path, zoom, x, y) {
     return `${host}${path}/${TILE}/${zoom}/${x}/${y}/2/1_1.png`;
 }
+
+// Severe weather alerts. The implementation is in lib/alerts.js (it has no
+// dependency on this module); re-export the provider surface here because the
+// other online providers keep their URL builders and parsers in this file.
+export {
+    ALERTS_MIN_INTERVAL, ALERTS_URL, NWS_ALERTS_URL, SEVERITY_RANK, URGENCY_RANK,
+    activeAlerts, alertDedupeKey, alertError, alertKey, alertMeetsSeverity,
+    alertNotification, alertUrl, alertsUrl, cacheExpiry, cachePolicy, observeAlerts,
+    parseAlerts, parseCacheHeaders, parseNwsAlerts, retryAfterSeconds,
+} from './alerts.js';

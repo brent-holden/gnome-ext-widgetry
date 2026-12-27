@@ -98,9 +98,25 @@ export function redirectTarget(current, location, allowedHosts = []) {
     return allowed.includes(candidate) ? target : BLOCKED;
 }
 
-// One request. Resolves [status, bytes, Location]; status is null when the
-// host is unreachable. Rejects only when `cancellable` is cancelled.
-function sendOnce(session, url, {method, headers, body, cancellable, manual}) {
+// All response headers, with lower-case names. Soup's HeaderName casing is
+// not stable across versions, while callers need to look up Cache-Control.
+function responseHeaders(message) {
+    const headers = {};
+    try {
+        message.get_response_headers().foreach((name, value) => {
+            headers[String(name).toLowerCase()] = String(value);
+        });
+    } catch (_error) {
+        // Test doubles may not expose response headers.
+    }
+    return headers;
+}
+
+// One request. Resolves [status, bytes, Location, headers]; status is null
+// when the host is unreachable. Rejects only when `cancellable` is cancelled.
+function sendOnce(session, url, {
+    method, headers, body, cancellable, manual, collectHeaders = false,
+}) {
     return new Promise((resolve, reject) => {
         let message;
         try {
@@ -146,7 +162,11 @@ function sendOnce(session, url, {method, headers, body, cancellable, manual}) {
                     all.set(chunk, offset);
                     offset += chunk.length;
                 }
-                resolve([message.get_status(), all, message.get_response_headers().get_one('Location')]);
+                resolve([
+                    message.get_status(), all,
+                    message.get_response_headers().get_one('Location'),
+                    collectHeaders ? responseHeaders(message) : {},
+                ]);
             };
             const readNext = () => {
                 stream.read_bytes_async(CHUNK, GLib.PRIORITY_LOW, cancellable, (input, read) => {
@@ -180,32 +200,45 @@ function sendOnce(session, url, {method, headers, body, cancellable, manual}) {
 
 // Resolves [status, Uint8Array]; status is null when the host is unreachable
 // and BLOCKED when a pinned redirect was refused. Rejects only when
-// `cancellable` is cancelled.
+// `cancellable` is cancelled. Existing callers keep the two-element result.
+//
+// `includeHeaders: true` opts into a third element: the response headers as a
+// lower-case-name object. `withHeaders`/`returnHeaders` are accepted aliases.
+// This is intentionally opt-in so no caller changes shape accidentally.
 export async function soupFetch(session, url, {
     method = 'GET', headers = {}, body = null, cancellable = null, allowedHosts = null,
+    includeHeaders = false, withHeaders = false, returnHeaders = false,
 } = {}) {
+    const wantsHeaders = includeHeaders || withHeaders || returnHeaders;
+    const result = (status, bytes, response = {}) => (wantsHeaders
+        ? [status, bytes, response] : [status, bytes]);
     if (offline() || !sources.isHttpUrl(url))
-        return [null, new Uint8Array()];
+        return result(null, new Uint8Array());
     const manual = allowedHosts !== null && allowedHosts !== undefined;
     let current = url;
     let currentMethod = method;
     let currentBody = body;
     for (let hop = 0; ; hop++) {
         // eslint-disable-next-line no-await-in-loop
-        const [status, bytes, location] = await sendOnce(session, current, {
+        const [status, bytes, location, response] = await sendOnce(session, current, {
             method: currentMethod, headers, body: currentBody, cancellable, manual,
+            collectHeaders: wantsHeaders,
         });
         if (!manual || !REDIRECTS.has(status))
-            return [status, bytes];
+            return result(status, bytes, response);
         const target = redirectTarget(current, location, allowedHosts);
         if (target === null)
-            return [status, bytes];
+            return result(status, bytes, response);
         if (target === BLOCKED || hop >= MAX_HOPS)
-            return [BLOCKED, new Uint8Array()];
+            return result(BLOCKED, new Uint8Array());
         if (status === 303 || ((status === 301 || status === 302) && currentMethod === 'POST')) {
             currentMethod = 'GET';
             currentBody = null;
         }
         current = target;
     }
+}
+
+export function soupFetchWithHeaders(session, url, options = {}) {
+    return soupFetch(session, url, {...options, includeHeaders: true});
 }

@@ -80,6 +80,15 @@ GNOME's screenshot tool.
   `~/.cache/widgetry/weather` directory; the filename contains the rounded
   coordinates and units (with a provider suffix for MET Norway), the one
   intentional coordinate-bearing cache-name exception.
+- **Severe Weather Alerts.** The optional US alerts card sends the chosen
+  city's coordinates (4 decimals) to `api.weather.gov` with the project user
+  agent. No key or account is used. NWS coverage is the US and its territories;
+  MeteoAlarm/European coverage is explicitly deferred. Requests are at least
+  15 minutes apart and honor `Cache-Control`, `Expires`, and `Retry-After`.
+  Alerts stay in memory (no coordinate-bearing alert cache). Cancelled and
+  expired alerts are removed. Desktop notifications are off by default;
+  `$XDG_STATE_HOME/widgetry/notifications.json` stores only opaque hashes and
+  timestamps for deduplication, never alert text or coordinates.
 - **Network Performance (ping).** One `ping -c 1 -n -W 2 -- <host>` per
   refresh to the default router (stays on the LAN), Cloudflare `1.1.1.1` if
   the user picks Internet, or a validated user host. No shell; the host can
@@ -201,7 +210,7 @@ follow-up that is larger than a cleanup):
 7. **Six stale `eslint-disable` comments** reported by a plain ESLint run
    (`no-control-regex`, `no-await-in-loop`); harmless, tidy during the human
    pass.
-8. **Size.** 48 files; the human read-through should look for duplicated
+8. **Size.** 51 files; the human read-through should look for duplicated
    helpers and over-long comments.
 
 ## What remains blocked (external)
