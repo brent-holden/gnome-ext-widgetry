@@ -104,7 +104,9 @@ GNOME's screenshot tool.
   - ISS & Aurora: `wheretheiss.at` and NOAA SWPC's planetary Kp index; sends
     nothing about the user (distance is computed locally).
   - Transit Departures: the MBTA, TfL, or Transitous API, as chosen; sends
-    the stop ID.
+    the stop ID. Settings also offers optional stop-ID lookup links; they open
+    the operator's website in the browser only when the user clicks them, and
+    opening Settings makes no such request.
   - Package Tracker: Ship24's tracking API; sends the user's API key and
     tracking numbers.
   - News Feeds: a new feed card is prefilled with Fedora Magazine

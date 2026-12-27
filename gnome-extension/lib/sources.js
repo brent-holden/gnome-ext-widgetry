@@ -460,7 +460,43 @@ export function stargazingLabel(score) {
 }
 
 // -- Transit departures -------------------------------------------------------
-export const TRANSIT = {mbta: 'MBTA (Boston)', tfl: 'TfL (London)', transitous: 'Transitous'};
+// Provider labels, stop-ID lookup pages, and format hints for Settings. These
+// are ordinary web pages for the user's browser, not extension requests:
+// nothing here is fetched, and the lookup opens only on explicit activation.
+export const TRANSIT_PROVIDERS = {
+    mbta: {
+        label: 'MBTA (Boston)',
+        lookupUrl: 'https://www.mbta.com/stops',
+        docsUrl: 'https://www.mbta.com/developers/v3-api',
+        docsLabel: 'API docs',
+        example: 'place-pktrm',
+        hint: 'MBTA stop IDs look like place-pktrm; the stop list and V3 API docs can help.',
+    },
+    tfl: {
+        label: 'TfL (London)',
+        lookupUrl: 'https://api.tfl.gov.uk/',
+        docsUrl: 'https://tfl.gov.uk/travel-information/stations-stops-and-piers/',
+        docsLabel: 'Stop information',
+        example: '940GZZLUOXC',
+        hint: 'TfL StopPoint IDs look like 940GZZLUOXC; use StopPoint search in the API.',
+    },
+    transitous: {
+        label: 'Transitous',
+        lookupUrl: 'https://transitous.org/',
+        docsUrl: 'https://transitous.org/',
+        docsLabel: 'Documentation',
+        example: 'de-DELFI_de:11000:900003201_G',
+        hint: 'Use the stop/geocode lookup to find an ID by place or stop name.',
+    },
+};
+
+export const TRANSIT = Object.fromEntries(
+    Object.entries(TRANSIT_PROVIDERS).map(([id, provider]) => [id, provider.label]));
+
+// Metadata for a configured provider, or null for an unknown id.
+export function transitProvider(provider) {
+    return TRANSIT_PROVIDERS[provider] ?? null;
+}
 
 export function transitUrl(provider, stop) {
     stop = encodeURIComponent(stop);

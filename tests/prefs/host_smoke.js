@@ -22,6 +22,9 @@ for (const name of ['WIDGETRY_PREFS_GRESOURCE', 'WIDGETRY_PREFS_EXTENSION', 'WID
 
 Gio.Resource.load(env('WIDGETRY_PREFS_GRESOURCE'))._register();
 imports.package.initFormat();
+// GTK's test AT backend keeps accessible properties readable through
+// Gtk.test_accessible_has_property(), so the lookup-row labels can be checked.
+GLib.setenv('GTK_A11Y', 'test', true);
 Adw.init();
 
 const {ExtensionPrefsDialog} = await import('resource:///org/gnome/Shell/Extensions/js/extensionPrefsDialog.js');
@@ -1426,6 +1429,127 @@ async function everyType(dialog, editor) {
     steps.push('all-types');
 }
 
+// Transit lookup links: provider metadata drives the row, changing Operator
+// updates the link/example/hint without touching the entered stop, accessible
+// labels are present, and only a click creates a URI launcher or a request.
+async function transitLookup(dialog, editor) {
+    const {TRANSIT_PROVIDERS} = await import(extensionDir.get_child('lib/sources.js').get_uri());
+    const subtitleFor = id => `${TRANSIT_PROVIDERS[id].hint} Example: ${TRANSIT_PROVIDERS[id].example}`;
+    const launched = [];
+    const requests = [];
+    const OriginalLauncher = Gtk.UriLauncher;
+    const originalFetch = editor.online._fetch;
+    Gtk.UriLauncher = class {
+        constructor({uri}) {
+            launched.push(uri);
+        }
+        launch(_parent, _cancellable, callback) {
+            callback(this, null);
+        }
+        launch_finish() {
+            return true;
+        }
+    };
+    editor.online._fetch = (url, _options) => {
+        requests.push(String(url));
+        return Promise.resolve([0, null]);
+    };
+    const noLookupRequest = label => {
+        const hits = requests.filter(url => Object.values(TRANSIT_PROVIDERS)
+            .some(provider => url === provider.lookupUrl || url === provider.docsUrl));
+        check(hits.length === 0, `${label} requested a lookup page: ${hits.join(', ')}`);
+    };
+    try {
+        const id = editor.addWidget('transit');
+        check(id, 'could not add transit');
+        const page = editor.openEditor(id);
+        await until(() => page.get_mapped());
+        const groups = editor.editing.groups;
+        const combo = rowTitled(groups, Adw.ComboRow, 'Operator');
+        const stop = rowTitled(groups, Adw.EntryRow, 'Stop ID');
+        const lookup = rowTitled(groups, Adw.ActionRow, 'Find your stop ID');
+        check(combo && stop && lookup, 'transit editor is missing the operator, stop, or lookup row');
+        const buttons = () => descendants(lookup, child => child instanceof Gtk.Button);
+        const open = buttons().find(button => button.get_label() === 'Open');
+        const docs = buttons().find(button => button !== open);
+        check(open && docs, 'lookup row has no Open/docs buttons');
+        check(lookup.get_subtitle() === subtitleFor('mbta'), `MBTA lookup subtitle: ${lookup.get_subtitle()}`);
+        check(open.get_visible() && open.get_sensitive(), 'Open is not available for MBTA');
+        check(docs.get_visible() && docs.get_label() === TRANSIT_PROVIDERS.mbta.docsLabel,
+            `MBTA docs button: ${docs.get_label()}`);
+        check(Gtk.test_accessible_has_property(lookup, Gtk.AccessibleProperty.LABEL),
+            'lookup row has no accessible label');
+        check(Gtk.test_accessible_has_property(open, Gtk.AccessibleProperty.LABEL),
+            'Open button has no accessible label');
+        check(Gtk.test_accessible_has_property(docs, Gtk.AccessibleProperty.LABEL),
+            'docs button has no accessible label');
+        check(launched.length === 0, `opening Settings launched ${launched.join(', ')}`);
+        noLookupRequest('opening Settings');
+
+        combo.set_selected(1);
+        await landed('transit operator tfl', () => onDisk(id)?.options.provider === 'tfl');
+        check(lookup.get_subtitle() === subtitleFor('tfl'), `TfL lookup subtitle: ${lookup.get_subtitle()}`);
+        check(docs.get_visible() && docs.get_label() === TRANSIT_PROVIDERS.tfl.docsLabel,
+            `TfL docs button: ${docs.get_label()}`);
+        check(launched.length === 0, 'changing Operator launched a browser');
+        noLookupRequest('changing Operator');
+
+        combo.set_selected(2);
+        await landed('transit operator transitous', () => onDisk(id)?.options.provider === 'transitous');
+        check(lookup.get_subtitle() === subtitleFor('transitous'),
+            `Transitous lookup subtitle: ${lookup.get_subtitle()}`);
+        check(!docs.get_visible(), 'Transitous should hide the duplicate docs button');
+        check(launched.length === 0, 'changing Operator launched a browser');
+        noLookupRequest('changing Operator');
+
+        // The validation message follows the selected operator.
+        stop.set_text('bad stop!');
+        stop.emit('apply');
+        check(editor.toasts.at(-1) === 'Enter a Transitous stop ID such as de-DELFI_de:11000:900003201_G',
+            `Transitous validation toast: ${editor.toasts.at(-1)}`);
+
+        // Typed text that has not been applied must survive an operator change.
+        const typed = 'de-DELFI_de:11000:900003201_G';
+        stop.set_text(typed);
+        combo.set_selected(0);
+        check(stop.get_text() === typed, 'changing Operator cleared the entered stop');
+        check(lookup.get_subtitle() === subtitleFor('mbta'), 'MBTA lookup did not follow Operator');
+        check(docs.get_visible() && docs.get_label() === TRANSIT_PROVIDERS.mbta.docsLabel,
+            'MBTA docs button did not return');
+        check(Gtk.test_accessible_has_property(lookup, Gtk.AccessibleProperty.LABEL),
+            'lookup row lost its accessible label after operator changes');
+        check(Gtk.test_accessible_has_property(open, Gtk.AccessibleProperty.LABEL),
+            'Open button lost its accessible label after operator changes');
+        check(launched.length === 0, 'changing Operator launched a browser');
+        noLookupRequest('changing Operator');
+        stop.set_text('');
+        stop.emit('apply');
+        await landed('transit stop cleared', config => {
+            const widget = config.widgets.find(item => item.id === id);
+            return widget?.options.provider === 'mbta' && widget?.options.stop === '';
+        });
+        check(stop.get_text() === '', 'the stop entry did not clear');
+
+        // Only explicit activation creates a launcher, with the selected
+        // operator's lookup/docs destination.
+        open.emit('clicked');
+        check(launched.length === 1 && launched[0] === TRANSIT_PROVIDERS.mbta.lookupUrl,
+            `Open launched ${JSON.stringify(launched)}`);
+        docs.emit('clicked');
+        check(launched.length === 2 && launched[1] === TRANSIT_PROVIDERS.mbta.docsUrl,
+            `docs launched ${JSON.stringify(launched)}`);
+
+        dialog.pop_subpage();
+        await until(() => !page.get_mapped());
+        editor.removeWidget(id);
+        await landed('transit removed', config => !config.widgets.some(widget => widget.id === id), 1000);
+        steps.push('transit-lookup');
+    } finally {
+        Gtk.UriLauncher = OriginalLauncher;
+        editor.online._fetch = originalFetch;
+    }
+}
+
 async function presetsAndExternal(dialog, editor) {
     await respond(editor.showPresetDialog('starter'), 'apply');
     await landed('preset', config => config.widgets.length === 3 && config.appearance.theme === 'dark');
@@ -1739,6 +1863,7 @@ async function main() {
             await zonesAndHosts(dialog, editor);
             await aboutWindow(dialog, editor);
             await everyType(dialog, editor);
+            await transitLookup(dialog, editor);
             await citySearch(dialog, editor);
             await presetsAndExternal(dialog, editor);
             await banner(editor);

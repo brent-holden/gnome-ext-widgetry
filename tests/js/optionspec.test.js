@@ -59,4 +59,21 @@ describe('option spec', () => {
         for (const [type, [name]] of Object.entries(WIDGET_TYPES))
             assertEqual(name, WIDGET_DEFAULTS[type].title, type);
     });
+
+    it('adds a provider-keyed transit lookup row that sets no option', () => {
+        const rows = OPTION_SPEC.transit.rows;
+        const stop = rows.find(row => row.key === 'stop');
+        const lookup = rows.find(row => row.kind === 'lookup');
+        assertEqual(stop.providerKey, 'provider');
+        assertEqual(Object.keys(stop.invalid).sort(), ['mbta', 'tfl', 'transitous']);
+        assert(stop.invalid.mbta.includes('place-pktrm'));
+        assert(stop.invalid.tfl.includes('940GZZLUOXC'));
+        assert(stop.invalid.transitous.includes('de-DELFI_de:11000:900003201_G'));
+        assertEqual(lookup, {
+            key: 'stop_lookup', keys: [], kind: 'lookup', providerKey: 'provider',
+            label: 'Find your stop ID',
+        });
+        assertEqual(rowKeys(lookup), []);
+        assertEqual(rows.flatMap(rowKeys).sort(), ['count', 'provider', 'stop']);
+    });
 });
