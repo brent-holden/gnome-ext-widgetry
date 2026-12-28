@@ -27,6 +27,7 @@ import {PomodoroTimers} from '../lib/pomodoro.js';
 import {Providers} from '../lib/providers.js';
 import {History, palette, paletteFor} from '../lib/render.js';
 import {Scene, nextOpenPosition} from '../lib/scene.js';
+import {SESSION_ART_TYPES} from '../lib/sessions.js';
 import {DiskReader, GpuReader, StatsProvider, needsFor} from '../lib/stats.js';
 import {ConfigStore, ops} from '../lib/store.js';
 import {VERSION} from '../lib/version.js';
@@ -153,8 +154,10 @@ export class Editor {
         this.gpu = registry.own(new GpuReader());
         this.places = registry.own(new PlaceSearch());
         this.art = registry.own(new ArtLoader(() => this.scene?.refreshType('now_playing')));
-        this.posterArt = registry.own(new ArtLoader(
-            () => this.scene?.refreshType('plex'), {size: 96, maxCached: 64}));
+        this.posterArt = registry.own(new ArtLoader(() => {
+            for (const type of SESSION_ART_TYPES)
+                this.scene?.refreshType(type);
+        }, {size: 96, maxCached: 64}));
         this.photoArt = registry.own(new ArtLoader(() => {
             this.scene?.refreshType('photo');
             this.scene?.refreshType('radar');

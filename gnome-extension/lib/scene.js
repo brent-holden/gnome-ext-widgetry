@@ -8,6 +8,7 @@ import {dailyFact} from './facts.js';
 import {History, SHADOW, fontFor, measure, viewModel, zoomFor} from './render.js';
 import {LIVE_TYPES, photoPath} from './livecards.js';
 import {effectiveRefresh} from './power.js';
+import {SESSION_ART_TYPES} from './sessions.js';
 import {needsFor, roundHalfEven} from './stats.js';
 
 export const TICK_BUDGET_US = 4000;
@@ -1038,7 +1039,7 @@ export class Scene {
         }
         try {
             const model = viewModel(widget, stats, historyForBuild, extras);
-            if (!preview && widget.type === 'plex' && this._posterArt) {
+            if (!preview && SESSION_ART_TYPES.includes(widget.type) && this._posterArt) {
                 for (const row of model.rows ?? []) {
                     if (row.artPath)
                         row.artSurface = this._posterArt(row.artPath);
