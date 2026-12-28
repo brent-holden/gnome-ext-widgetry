@@ -612,6 +612,10 @@ describe('store: lock break race', () => {
             firstLocked = resolve;
         });
         let interleaved = false;
+        let markInterleaved;
+        const interleavedNow = new Promise(resolve => {
+            markInterleaved = resolve;
+        });
         // B judged the dead lock stale, then is delayed until A holds a new
         // lock; B moves A's lock aside, and C creates a lock in that gap.
         const second = new ConfigStore({path, hooks: {
@@ -623,10 +627,20 @@ describe('store: lock break race', () => {
                 if (!interleaved) {
                     interleaved = true;
                     GLib.file_set_contents(`${path}.lock`, third);
+                    markInterleaved();
                 }
             },
         }});
-        const first = new ConfigStore({path, hooks: {afterLock: () => firstLocked()}});
+        // A holds its lock but must not write until B has moved it aside and
+        // C has locked: without this pause A could finish its write first and
+        // the scenario under test would not happen (a timing-dependent flake).
+        const first = new ConfigStore({path, hooks: {
+            afterLock: () => firstLocked(),
+            beforeWrite: async () => {
+                if (!interleaved)
+                    await interleavedNow;
+            },
+        }});
         await Promise.all([first.load(), second.load()]);
         second.apply(ops.setField('b', 'title', 'Second'));
         const two = second.flush();
