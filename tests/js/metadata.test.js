@@ -89,7 +89,7 @@ describe('extension metadata', () => {
     });
 
     it('uses the shared version in the weather User-Agent', () => {
-        assertEqual(USER_AGENT, `Widgetry/${VERSION} (+https://github.com/brent-holden/widgetry)`);
+        assertEqual(USER_AGENT, `Widgetry/${VERSION} (+https://github.com/brent-holden/gnome-ext-widgetry)`);
     });
 
     it('does not hard-code the UUID in extension JavaScript', () => {

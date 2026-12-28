@@ -75,7 +75,7 @@ GNOME's screenshot tool.
   Air quality, stargazing cloud cover, and Wind stay on Open-Meteo. Radar
   fetches RainViewer/NASA GIBS tiles around those coordinates. No IP
   geolocation. The only identifier is the `Widgetry/<version>
-  (+https://github.com/brent-holden/widgetry)` user agent (a project URL, not
+  (+https://github.com/brent-holden/gnome-ext-widgetry)` user agent (a project URL, not
   a personal email). Forecasts are cached in the private
   `~/.cache/widgetry/weather` directory; the filename contains the rounded
   coordinates and units (with a provider suffix for MET Norway), the one

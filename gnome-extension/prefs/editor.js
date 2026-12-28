@@ -747,8 +747,8 @@ export class Editor {
             version: VERSION,
             developer_name: 'Widgetry contributors',
             comments: 'Friendly, configurable desktop widgets for Fedora and GNOME.',
-            website: 'https://github.com/brent-holden/widgetry',
-            issue_url: 'https://github.com/brent-holden/widgetry/issues',
+            website: 'https://github.com/brent-holden/gnome-ext-widgetry',
+            issue_url: 'https://github.com/brent-holden/gnome-ext-widgetry/issues',
             license_type: Gtk.License.MIT_X11,
         });
         this.about = about;

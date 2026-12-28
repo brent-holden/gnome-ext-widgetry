@@ -5,7 +5,7 @@
   "description": "Stories on the Hacker News front page, with points and comments.",
   "version": "1.0.0",
   "author": "Widgetry",
-  "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/hacker-news",
+  "homepage": "https://github.com/brent-holden/gnome-ext-widgetry/tree/main/plugins/hacker-news",
   "icon": "web-browser-symbolic",
   "refresh": 900,
   "permissions": {"hosts": ["hn.algolia.com"]},

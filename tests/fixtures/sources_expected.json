@@ -947,11 +947,11 @@
     [
       {
         "title": "Add rotating stacks",
-        "repo": "brent-holden/widgetry",
+        "repo": "brent-holden/gnome-ext-widgetry",
         "type": "PullRequest",
         "reason": "review_requested",
         "updated": 1798053600,
-        "link": "https://github.com/brent-holden/widgetry/pull/42"
+        "link": "https://github.com/brent-holden/gnome-ext-widgetry/pull/42"
       },
       {
         "title": "Crash when <b>offline</b>",

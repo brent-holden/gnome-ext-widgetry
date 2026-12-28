@@ -12689,11 +12689,11 @@
     "items": [
      {
       "title": "Add rotating stacks",
-      "repo": "brent-holden/widgetry",
+      "repo": "brent-holden/gnome-ext-widgetry",
       "type": "PullRequest",
       "reason": "review_requested",
       "updated": 1798053600.0,
-      "link": "https://github.com/brent-holden/widgetry/pull/42"
+      "link": "https://github.com/brent-holden/gnome-ext-widgetry/pull/42"
      },
      {
       "title": "Crash when offline",
@@ -17662,7 +17662,7 @@
      "description": "Stories on the Hacker News front page, with points and comments.",
      "version": "1.0.0",
      "author": "Widgetry",
-     "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/hacker-news",
+     "homepage": "https://github.com/brent-holden/gnome-ext-widgetry/tree/main/plugins/hacker-news",
      "icon": "web-browser-symbolic",
      "refresh": 900,
      "permissions": {
@@ -17839,7 +17839,7 @@
      "description": "Stories on the Hacker News front page, with points and comments.",
      "version": "1.0.0",
      "author": "Widgetry",
-     "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/hacker-news",
+     "homepage": "https://github.com/brent-holden/gnome-ext-widgetry/tree/main/plugins/hacker-news",
      "icon": "web-browser-symbolic",
      "refresh": 900,
      "permissions": {
@@ -18013,7 +18013,7 @@
      "description": "Stories on the Hacker News front page, with points and comments.",
      "version": "1.0.0",
      "author": "Widgetry",
-     "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/hacker-news",
+     "homepage": "https://github.com/brent-holden/gnome-ext-widgetry/tree/main/plugins/hacker-news",
      "icon": "web-browser-symbolic",
      "refresh": 900,
      "permissions": {
@@ -18134,7 +18134,7 @@
      "description": "The spot price of a cryptocurrency from Coinbase.",
      "version": "1.0.0",
      "author": "Widgetry",
-     "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/crypto-price",
+     "homepage": "https://github.com/brent-holden/gnome-ext-widgetry/tree/main/plugins/crypto-price",
      "icon": "money-symbolic",
      "refresh": 300,
      "permissions": {
@@ -18272,7 +18272,7 @@
      "description": "The spot price of a cryptocurrency from Coinbase.",
      "version": "1.0.0",
      "author": "Widgetry",
-     "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/crypto-price",
+     "homepage": "https://github.com/brent-holden/gnome-ext-widgetry/tree/main/plugins/crypto-price",
      "icon": "money-symbolic",
      "refresh": 300,
      "permissions": {
@@ -18409,7 +18409,7 @@
      "description": "Lines from ~/.cache/widgetry-status.txt, which your own scripts can write.",
      "version": "1.0.0",
      "author": "Widgetry",
-     "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/status-file",
+     "homepage": "https://github.com/brent-holden/gnome-ext-widgetry/tree/main/plugins/status-file",
      "icon": "text-x-generic-symbolic",
      "refresh": 60,
      "permissions": {

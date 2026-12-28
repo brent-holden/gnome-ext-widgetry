@@ -523,6 +523,6 @@ describe('test-only weather endpoints', () => {
 
 describe('weather identity', () => {
     it('uses the shared version in USER_AGENT', () => {
-        assertEqual(USER_AGENT, `Widgetry/${VERSION} (+https://github.com/brent-holden/widgetry)`);
+        assertEqual(USER_AGENT, `Widgetry/${VERSION} (+https://github.com/brent-holden/gnome-ext-widgetry)`);
     });
 });

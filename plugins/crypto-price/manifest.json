@@ -5,7 +5,7 @@
   "description": "The spot price of a cryptocurrency from Coinbase.",
   "version": "1.0.0",
   "author": "Widgetry",
-  "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/crypto-price",
+  "homepage": "https://github.com/brent-holden/gnome-ext-widgetry/tree/main/plugins/crypto-price",
   "icon": "money-symbolic",
   "refresh": 300,
   "permissions": {"hosts": ["api.coinbase.com"]},

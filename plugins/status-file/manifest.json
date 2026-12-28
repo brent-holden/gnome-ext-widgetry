@@ -5,7 +5,7 @@
   "description": "Lines from ~/.cache/widgetry-status.txt, which your own scripts can write.",
   "version": "1.0.0",
   "author": "Widgetry",
-  "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/status-file",
+  "homepage": "https://github.com/brent-holden/gnome-ext-widgetry/tree/main/plugins/status-file",
   "icon": "text-x-generic-symbolic",
   "refresh": 60,
   "permissions": {"files": ["~/.cache/widgetry-status.txt"]},
