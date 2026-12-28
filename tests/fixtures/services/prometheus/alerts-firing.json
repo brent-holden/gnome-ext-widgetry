@@ -1,0 +1,52 @@
+{
+  "status": "success",
+  "data": {
+    "alerts": [
+      {
+        "labels": {
+          "alertname": "TargetDown",
+          "severity": "critical",
+          "job": "podman-exporter"
+        },
+        "annotations": {
+          "summary": "node-b exporter is down"
+        },
+        "state": "firing",
+        "activeAt": "2026-12-26T23:40:00Z",
+        "value": "0e+00"
+      },
+      {
+        "labels": {
+          "alertname": "TargetDown",
+          "severity": "critical",
+          "job": "grafana"
+        },
+        "annotations": {
+          "summary": "grafana is down"
+        },
+        "state": "firing",
+        "activeAt": "2026-12-26T23:50:00Z",
+        "value": "0e+00"
+      },
+      {
+        "labels": {
+          "alertname": "FileflowsHealthFailed",
+          "severity": "warning"
+        },
+        "annotations": {
+          "description": "fileflows-health exited non-zero"
+        },
+        "state": "pending",
+        "activeAt": "2026-12-26T23:58:00Z",
+        "value": "1e+00"
+      },
+      {
+        "labels": {
+          "alertname": "Quiet"
+        },
+        "annotations": {},
+        "state": "inactive"
+      }
+    ]
+  }
+}

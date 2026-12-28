@@ -1,0 +1,45 @@
+[
+  {
+    "labels": {
+      "alertname": "Nomad job failed",
+      "severity": "critical",
+      "grafana_folder": "Homelab"
+    },
+    "annotations": {
+      "summary": "fileflows-health failed"
+    },
+    "status": {
+      "state": "active",
+      "silencedBy": [],
+      "inhibitedBy": []
+    },
+    "startsAt": "2026-12-26T23:30:00Z",
+    "generatorURL": "http://grafana.test:3000/alerting/grafana/abc/view"
+  },
+  {
+    "labels": {
+      "alertname": "High GPU memory"
+    },
+    "annotations": {},
+    "status": {
+      "state": "unprocessed",
+      "silencedBy": [],
+      "inhibitedBy": []
+    },
+    "startsAt": "2026-12-26T23:59:00Z"
+  },
+  {
+    "labels": {
+      "alertname": "Silenced"
+    },
+    "annotations": {},
+    "status": {
+      "state": "suppressed",
+      "silencedBy": [
+        "s1"
+      ],
+      "inhibitedBy": []
+    },
+    "startsAt": "2026-12-26T20:00:00Z"
+  }
+]

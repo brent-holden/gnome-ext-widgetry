@@ -884,7 +884,8 @@ export function sparkline(cr, values, x, y, width, height, color, opts = {}) {
     if (!values || values.length < 2)
         return;
     const top = opts.peak ?? Math.max(...values, 1e-9);
-    const step = width / (HISTORY - 1);
+    const window = Math.max(2, Math.trunc(opts.window ?? HISTORY));
+    const step = width / (window - 1);
     const start = x + width - step * (values.length - 1);
     const coords = values.map((value, index) => [
         start + index * step,

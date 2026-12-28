@@ -1,0 +1,41 @@
+{
+  "status": "success",
+  "data": {
+    "resultType": "vector",
+    "result": [
+      {
+        "metric": {
+          "__name__": "up",
+          "instance": "node-a:9882",
+          "job": "podman-exporter"
+        },
+        "value": [
+          1798329600,
+          "1"
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "up",
+          "instance": "node-b:9882",
+          "job": "podman-exporter"
+        },
+        "value": [
+          1798329600,
+          "0"
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "up",
+          "instance": "node-a:9091",
+          "job": "prometheus"
+        },
+        "value": [
+          1798329600,
+          "1"
+        ]
+      }
+    ]
+  }
+}

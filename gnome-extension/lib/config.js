@@ -179,6 +179,17 @@ export const WIDGET_DEFAULTS = {
             show_users: true, show_art: true,
         },
     },
+    prometheus: {
+        title: 'Prometheus',
+        refresh: 60,
+        options: {
+            url: 'http://127.0.0.1:9091',
+            checks: [],
+            show_alerts: true,
+            grafana_url: '',
+            grafana_dashboard: '',
+        },
+    },
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -196,6 +207,8 @@ export const TEXT_PATTERNS = {
     plugin: [/^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/, 'a plugin id'],
     stop: [/^[A-Za-z0-9:_.-]{1,100}$/, "a stop ID (letters, digits, ':', '_', '.', '-')"],
     url: [URL_PATTERN, 'an http(s) address'],
+    grafana_url: [URL_PATTERN, 'an http(s) address'],
+    grafana_dashboard: [URL_PATTERN, 'an http(s) address'],
     username: [/^[^\x00-\x1f\x7f]{1,254}$/u, 'a user name without control characters'],
     folder: [/^[^\x00-\x1f\x7f]{1,100}$/u, 'a folder name without control characters'],
     station: [/^[A-Za-z0-9]{1,16}$/, 'a NOAA station ID (letters and digits)'],
@@ -270,7 +283,7 @@ export const WIDGET_TYPES = [
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole',
     'syncthing', 'email', 'packages', 'tasks', 'backup', 'pomodoro',
     'clipboard', 'photo', 'plugin', 'radar', 'alerts', 'tides',
-    'countdown', 'trash', 'domains', 'plex', 'jellyfin',
+    'countdown', 'trash', 'domains', 'plex', 'jellyfin', 'prometheus',
 ];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
 export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
@@ -557,6 +570,7 @@ const BOOLEAN_OPTIONS = [
     'show_graph', 'show_art', 'show_month', 'group', 'show_moon', 'include_system',
     'show_hourly', 'system', 'flatpak', 'show_pollen', 'participating', 'show_done',
     'notify', 'shuffle', 'show_caption', 'show_peak', 'show_curve', 'show_users',
+    'show_alerts',
 ];
 const INTEGER_OPTIONS = {
     count: [1, 10], days: [1, 31], max_events: [1, 8], hours: [3, 12],

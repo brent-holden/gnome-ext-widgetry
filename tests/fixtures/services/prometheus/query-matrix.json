@@ -1,0 +1,27 @@
+{
+  "status": "success",
+  "data": {
+    "resultType": "matrix",
+    "result": [
+      {
+        "metric": {
+          "job": "prometheus"
+        },
+        "values": [
+          [
+            1798329540,
+            "3"
+          ],
+          [
+            1798329570,
+            "4"
+          ],
+          [
+            1798329600,
+            "5"
+          ]
+        ]
+      }
+    ]
+  }
+}

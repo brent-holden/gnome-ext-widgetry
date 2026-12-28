@@ -141,6 +141,20 @@ GNOME's screenshot tool.
   filenames, bounded to 40 files/32 MiB. User names can be hidden. Clicking
   opens the Jellyfin or Emby web client. Live Jellyfin/Emby validation is
   deferred and is not claimed.
+- **Prometheus / Grafana monitoring.** The optional Prometheus card sends
+  each configured PromQL check as an instant query to the configured
+  Prometheus server's `/api/v1/query`, and optionally reads `/api/v1/alerts`.
+  If a Grafana address is set it reads `/api/health`, and with an optional
+  Grafana API token (in the `Authorization` header) the Grafana alert API.
+  The token is stored in `~/.local/state/widgetry/credentials.json` (0600),
+  bound to the exact Grafana address, and never written to config.json,
+  URLs, logs, cache keys, or card data. Requests are pinned to the configured
+  hosts (no cross-host or HTTPS-to-HTTP redirects); HTTP is used only for an
+  `http://` address the user entered, and HTTPS certificates are always
+  verified. Addresses with credentials, a query, or a fragment are refused.
+  Query text never leaves the configured Prometheus host. A short per-check
+  value history (at most 40 samples) is kept in memory only and cleared on
+  disable. Live Prometheus/Grafana validation is deferred and is not claimed.
 - **Local countdowns and collection schedules.** Countdown events and Trash
   rules/exceptions are stored in `config.json` as validated JSON lines and
   never leave the machine. Trash can also read a municipal ICS **file** chosen
@@ -195,7 +209,8 @@ GNOME's screenshot tool.
     (`https://fedoramagazine.org/feed/`), which it fetches until the user
     changes the list; otherwise each feed address the user entered.
 - **User-addressed widgets** (server status, email over IMAP/TLS, GitHub,
-  Home Assistant, Pi-hole, Syncthing, Plex/Tautulli, Jellyfin/Emby) contact only
+  Home Assistant, Pi-hole, Syncthing, Plex/Tautulli, Jellyfin/Emby,
+  Prometheus/Grafana) contact only
   the address or account the user configured. Secrets live in
   `~/.local/state/widgetry/credentials.json` (0600) and are withheld if the
   widget's address changes.

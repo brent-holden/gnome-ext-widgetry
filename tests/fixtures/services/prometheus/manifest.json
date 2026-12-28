@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "family": "prometheus",
+  "provider": "Prometheus HTTP API v1, Prometheus text exposition format, Grafana HTTP API",
+  "provenance": {
+    "kind": "synthetic",
+    "source": "Hand-written from the Prometheus HTTP API and Grafana HTTP API documentation for the phase 7 monitoring card",
+    "date": "2026-12-27",
+    "notes": "Label values and job names mirror the scrape jobs in nomad-mediaserver-packs/jobs/prometheus.nomad.hcl (nomad, consul, podman-exporter, prometheus, grafana) and the services in ai-deployment/jobs (vllm, llama-server, litellm). Not captured from a live server; live validation is tracked in Asana. Fixed clock: 2026-12-27T00:00:00Z (1798329600)."
+  },
+  "files": {
+    "query-vector.json": "Instant vector for `up`: three series, one down (value \"0\"). With warn 1/critical 0 the worst series (0) is critical.",
+    "query-vector-single.json": "Instant vector with one label-less series, as returned by `count(up == 0) or vector(0)` with two targets down.",
+    "query-scalar.json": "Scalar result (for example `scalar(sum(nomad_nomad_job_summary_running{exported_job=\"vllm\"}))` style queries).",
+    "query-empty.json": "Successful empty vector: the selector matched nothing (no-data, not an error).",
+    "query-special-values.json": "Vector with NaN/+Inf/-Inf sample strings; none is a finite number, so the check is no-data.",
+    "query-bad-promql.json": "HTTP 400 body for a PromQL parse error (bad-query).",
+    "query-execution-error.json": "HTTP 422 body for a query execution error (bad-query).",
+    "query-timeout.json": "HTTP 503 body for a query timeout (transient: keeps the last good value as stale).",
+    "query-unauthorized.json": "Auth-shaped Prometheus-style error envelope, as returned by some authenticating proxies (auth).",
+    "query-malformed.json": "Success envelope whose vector result is not an array; must parse as null (bad-reply).",
+    "query-matrix.json": "Range-vector result (a query like `up[1m]`); the last value of each series is used.",
+    "alerts-firing.json": "/api/v1/alerts with two firing (same alertname), one pending, and one inactive alert.",
+    "alerts-empty.json": "/api/v1/alerts with no active alerts.",
+    "alerts-error.json": "/api/v1/alerts error envelope.",
+    "grafana-health.json": "Grafana /api/health on a healthy server (no auth needed).",
+    "grafana-health-failing.json": "Grafana /api/health body sent with HTTP 503 when its database is unavailable.",
+    "grafana-alerts.json": "Grafana Alertmanager-compatible /api/alertmanager/grafana/api/v2/alerts array: one active (firing), one unprocessed (pending), one suppressed (neither).",
+    "grafana-alerts-legacy.json": "Legacy Grafana /api/alerts array (pre-unified alerting): one alerting, one ok.",
+    "grafana-unauthorized.json": "Grafana HTTP 401 body for a missing or invalid API token (auth).",
+    "grafana-permission.json": "Grafana HTTP 403 body when the token lacks alert read permission (auth).",
+    "metrics.txt": "Prometheus text exposition sample: HELP/TYPE metadata, colon metric names (vLLM/llama.cpp style), escaped label values with braces, millisecond timestamp, +Inf/NaN, raw histogram samples, and one malformed line that must be skipped."
+  }
+}
