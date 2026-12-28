@@ -1,0 +1,84 @@
+{
+  "vllm-auto": {
+    "backend": "auto",
+    "url": "http://127.0.0.1:8000",
+    "startup_minutes": 25,
+    "litellm_url": "",
+    "webui_url": "",
+    "prometheus_url": "",
+    "checks": [],
+    "grafana_dashboard": ""
+  },
+  "ai-deployment": {
+    "backend": "auto",
+    "url": "http://192.0.2.11:8000",
+    "startup_minutes": 25,
+    "litellm_url": "http://192.0.2.10:4000",
+    "webui_url": "http://192.0.2.11:3000",
+    "prometheus_url": "",
+    "checks": [],
+    "grafana_dashboard": ""
+  },
+  "llamacpp-explicit": {
+    "backend": "llamacpp",
+    "url": "http://127.0.0.1:8000",
+    "startup_minutes": 5,
+    "litellm_url": "",
+    "webui_url": "",
+    "prometheus_url": "",
+    "checks": [],
+    "grafana_dashboard": ""
+  },
+  "with-gpu-checks": {
+    "backend": "vllm",
+    "url": "http://127.0.0.1:8000",
+    "startup_minutes": 25,
+    "litellm_url": "http://127.0.0.1:4000",
+    "webui_url": "",
+    "prometheus_url": "http://127.0.0.1:9091",
+    "checks": [
+      "{\"label\":\"GPU\",\"query\":\"avg(gpu_busy_percent_placeholder)\",\"unit\":\"%\",\"warn\":90,\"critical\":98}"
+    ],
+    "grafana_dashboard": "https://grafana.example.test/d/ai/inference"
+  },
+  "refused-litellm": {
+    "backend": "auto",
+    "url": "http://127.0.0.1:8000",
+    "startup_minutes": 25,
+    "litellm_url": "http://user:pass@127.0.0.1:4000",
+    "webui_url": "",
+    "prometheus_url": "",
+    "checks": [],
+    "grafana_dashboard": ""
+  },
+  "backend-is-litellm": {
+    "backend": "auto",
+    "url": "http://192.0.2.10:4000",
+    "startup_minutes": 25,
+    "litellm_url": "http://192.0.2.10:4000/",
+    "webui_url": "",
+    "prometheus_url": "",
+    "checks": [],
+    "grafana_dashboard": ""
+  },
+  "backend-is-litellm-path": {
+    "backend": "auto",
+    "url": "http://192.0.2.10:4000/v1",
+    "startup_minutes": 25,
+    "litellm_url": "http://192.0.2.10:4000",
+    "webui_url": "",
+    "prometheus_url": "",
+    "checks": [],
+    "grafana_dashboard": ""
+  },
+  "backend-points-at-litellm": {
+    "backend": "auto",
+    "url": "http://192.0.2.20:4000",
+    "startup_minutes": 25,
+    "litellm_url": "",
+    "webui_url": "",
+    "prometheus_url": "",
+    "checks": [],
+    "grafana_dashboard": ""
+  }
+}

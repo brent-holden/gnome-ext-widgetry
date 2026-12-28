@@ -1,0 +1,10 @@
+# TYPE llamacpp:prompt_tokens_total counter
+llamacpp:prompt_tokens_total 51234
+# TYPE llamacpp:tokens_predicted_total counter
+llamacpp:tokens_predicted_total 9923
+# TYPE llamacpp:predicted_tokens_seconds gauge
+llamacpp:predicted_tokens_seconds 64.9
+# TYPE llamacpp:requests_processing gauge
+llamacpp:requests_processing 0
+# TYPE llamacpp:requests_deferred gauge
+llamacpp:requests_deferred 0

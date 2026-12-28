@@ -1,0 +1,41 @@
+# HELP python_gc_objects_collected_total Objects collected during gc
+# TYPE python_gc_objects_collected_total counter
+python_gc_objects_collected_total{generation="0"} 18234.0
+# HELP process_resident_memory_bytes Resident memory size in bytes.
+# TYPE process_resident_memory_bytes gauge
+process_resident_memory_bytes 2.1474836e+10
+# HELP vllm:num_requests_running Number of requests in model execution batches.
+# TYPE vllm:num_requests_running gauge
+vllm:num_requests_running{engine="0",model_name="qwen4-35b-a3b"} 1.0
+# HELP vllm:num_requests_waiting Number of requests waiting to be processed.
+# TYPE vllm:num_requests_waiting gauge
+vllm:num_requests_waiting{engine="0",model_name="qwen4-35b-a3b"} 0.0
+# HELP vllm:kv_cache_usage_perc KV-cache usage. 1 means 100 percent usage.
+# TYPE vllm:kv_cache_usage_perc gauge
+vllm:kv_cache_usage_perc{engine="0",model_name="qwen4-35b-a3b"} 0.42
+# HELP vllm:prompt_tokens_total Number of prefill tokens processed.
+# TYPE vllm:prompt_tokens_total counter
+vllm:prompt_tokens_total{engine="0",model_name="qwen4-35b-a3b"} 1.203e+06
+# HELP vllm:generation_tokens_total Number of generation tokens processed.
+# TYPE vllm:generation_tokens_total counter
+vllm:generation_tokens_total{engine="0",model_name="qwen4-35b-a3b"} 93000.0
+# HELP vllm:request_success_total Count of successfully processed requests.
+# TYPE vllm:request_success_total counter
+vllm:request_success_total{engine="0",finished_reason="stop",model_name="qwen4-35b-a3b"} 42.0
+vllm:request_success_total{engine="0",finished_reason="length",model_name="qwen4-35b-a3b"} 2.0
+vllm:request_success_total{engine="0",finished_reason="abort",model_name="qwen4-35b-a3b"} 0.0
+# HELP vllm:request_success_created Count of successfully processed requests.
+# TYPE vllm:request_success_created gauge
+vllm:request_success_created{engine="0",finished_reason="stop",model_name="qwen4-35b-a3b"} 1.7668e+09
+# HELP vllm:e2e_request_latency_seconds Histogram of e2e request latency in seconds.
+# TYPE vllm:e2e_request_latency_seconds histogram
+vllm:e2e_request_latency_seconds_bucket{engine="0",le="1.0",model_name="qwen4-35b-a3b"} 3.0
+vllm:e2e_request_latency_seconds_bucket{engine="0",le="10.0",model_name="qwen4-35b-a3b"} 30.0
+vllm:e2e_request_latency_seconds_bucket{engine="0",le="+Inf",model_name="qwen4-35b-a3b"} 42.0
+vllm:e2e_request_latency_seconds_count{engine="0",model_name="qwen4-35b-a3b"} 44.0
+vllm:e2e_request_latency_seconds_sum{engine="0",model_name="qwen4-35b-a3b"} 440.0
+# HELP vllm:time_to_first_token_seconds Histogram of time to first token in seconds.
+# TYPE vllm:time_to_first_token_seconds histogram
+vllm:time_to_first_token_seconds_bucket{engine="0",le="+Inf",model_name="qwen4-35b-a3b"} 42.0
+vllm:time_to_first_token_seconds_count{engine="0",model_name="qwen4-35b-a3b"} 44.0
+vllm:time_to_first_token_seconds_sum{engine="0",model_name="qwen4-35b-a3b"} 34.6

@@ -107,7 +107,8 @@
    "plex_load"
   ],
   "coverage-monitoring.json": [
-   "prometheus"
+   "prometheus",
+   "inference"
   ]
  },
  "layouts": {
@@ -304,6 +305,10 @@
    "list"
   ],
   "plex_load": [
+   "big",
+   "list"
+  ],
+  "inference": [
    "big",
    "list"
   ]

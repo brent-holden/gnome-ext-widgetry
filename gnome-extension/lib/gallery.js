@@ -45,7 +45,7 @@ export const LEGACY_CATEGORIES = [
 // an existing id to join a group, or a new unique id/label for a new group.
 export const EXTRA_CATEGORIES = [
     ['time', 'Time & Planning', ['countdown']],
-    ['home', 'Home & Servers', ['trash', 'domains', 'plex', 'jellyfin', 'prometheus', 'plex_load']],
+    ['home', 'Home & Servers', ['trash', 'domains', 'plex', 'jellyfin', 'prometheus', 'plex_load', 'inference']],
     ['outdoors', 'Weather & Sky', ['alerts', 'tides']],
 ];
 
@@ -114,6 +114,7 @@ export const EXTRA_KEYWORDS = {
     jellyfin: 'jellyfin emby media server streaming sessions now-playing',
     prometheus: 'prometheus grafana monitoring metrics promql alert alerts self-hosted devops',
     plex_load: 'plex tautulli server load transcode transcoding bandwidth streams cpu gpu ram prometheus grafana',
+    inference: 'ai llm inference vllm llama llama.cpp llama-server litellm open webui openwebui model gpu tokens self-hosted',
 };
 
 export const KEYWORDS = {...LEGACY_KEYWORDS, ...EXTRA_KEYWORDS};

@@ -164,6 +164,19 @@ GNOME's screenshot tool.
   Streams/transcodes/bandwidth history (at most 40 samples each) is kept in
   memory only and cleared on disable. Live Plex/Tautulli/Prometheus/Grafana
   validation is deferred and is not claimed.
+- **AI inference.** The optional AI Inference card reads only status
+  endpoints on the addresses the user entered: the vLLM/llama-server
+  `/health`, `/v1/models`, and `/metrics`, LiteLLM's public
+  `/health/readiness` or `/health/liveliness`, and optional PromQL checks on
+  the user's Prometheus. It never sends a prompt or completion, and never
+  calls LiteLLM's `/health` (which queries every model): a backend address
+  equal to the LiteLLM address is refused, and each backend address is first
+  checked with LiteLLM's harmless `/health/liveliness` so a LiteLLM proxy is
+  never sent `/health`. The optional backend
+  API key is sent only in the `Authorization` header to `/v1/models` and
+  `/metrics` on the backend host. Request/token history (at most 40 samples
+  each) is kept in memory only and cleared on disable. The card sends no
+  notifications. Live validation is deferred and is not claimed.
 - **Local countdowns and collection schedules.** Countdown events and Trash
   rules/exceptions are stored in `config.json` as validated JSON lines and
   never leave the machine. Trash can also read a municipal ICS **file** chosen
@@ -219,7 +232,7 @@ GNOME's screenshot tool.
     changes the list; otherwise each feed address the user entered.
 - **User-addressed widgets** (server status, email over IMAP/TLS, GitHub,
   Home Assistant, Pi-hole, Syncthing, Plex/Tautulli, Plex Server Load,
-  Jellyfin/Emby, Prometheus/Grafana) contact only
+  Jellyfin/Emby, Prometheus/Grafana, AI Inference/LiteLLM) contact only
   the address or account the user configured. Secrets live in
   `~/.local/state/widgetry/credentials.json` (0600) and are withheld if the
   widget's address changes.

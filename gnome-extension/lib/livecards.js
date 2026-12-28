@@ -7,6 +7,7 @@ import {SEVERITY_RANK, activeAlerts} from './alerts.js';
 import {moonPhase, sunTimes} from './astro.js';
 import {countdownModel} from './countdown.js';
 import {domainsModel} from './domains.js';
+import {inferenceModel} from './inference.js';
 import {plexLoadModel} from './plexload.js';
 import {pluginModel} from './plugins.js';
 import {prometheusModel} from './prometheus.js';
@@ -27,7 +28,7 @@ export const LIVE_TYPES = new Set([
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole', 'syncthing', 'email',
     'packages', 'tasks', 'backup', 'pomodoro', 'clipboard', 'photo', 'plugin',
     'radar', 'alerts', 'tides', 'countdown', 'trash', 'domains', 'plex', 'jellyfin',
-    'prometheus', 'plex_load',
+    'prometheus', 'plex_load', 'inference',
 ]);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MINUS = '−';
@@ -1063,5 +1064,9 @@ const BUILDERS = {
 
     plex_load(options, now, data, _clockFormat) {
         return plexLoadModel(options, data, now);
+    },
+
+    inference(options, now, data, _clockFormat) {
+        return inferenceModel(options, data, now);
     },
 };

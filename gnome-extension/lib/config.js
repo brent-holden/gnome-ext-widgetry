@@ -202,6 +202,17 @@ export const WIDGET_DEFAULTS = {
             prometheus_url: '', checks: [], grafana_dashboard: '',
         },
     },
+    inference: {
+        title: 'AI Inference',
+        // Health and metrics are never polled more often than every 15
+        // seconds, LiteLLM every 30.
+        refresh: 30,
+        options: {
+            backend: 'auto', url: 'http://127.0.0.1:8000', startup_minutes: 25,
+            litellm_url: '', webui_url: '',
+            prometheus_url: '', checks: [], grafana_dashboard: '',
+        },
+    },
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -221,6 +232,8 @@ export const TEXT_PATTERNS = {
     url: [URL_PATTERN, 'an http(s) address'],
     grafana_url: [URL_PATTERN, 'an http(s) address'],
     prometheus_url: [URL_PATTERN, 'an http(s) address'],
+    litellm_url: [URL_PATTERN, 'an http(s) address'],
+    webui_url: [URL_PATTERN, 'an http(s) address'],
     grafana_dashboard: [URL_PATTERN, 'an http(s) address'],
     username: [/^[^\x00-\x1f\x7f]{1,254}$/u, 'a user name without control characters'],
     folder: [/^[^\x00-\x1f\x7f]{1,100}$/u, 'a folder name without control characters'],
@@ -297,7 +310,7 @@ export const WIDGET_TYPES = [
     'syncthing', 'email', 'packages', 'tasks', 'backup', 'pomodoro',
     'clipboard', 'photo', 'plugin', 'radar', 'alerts', 'tides',
     'countdown', 'trash', 'domains', 'plex', 'jellyfin', 'prometheus',
-    'plex_load',
+    'plex_load', 'inference',
 ];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
 export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
@@ -413,7 +426,7 @@ function normalizeWidget(raw) {
             options[key] = defaults.options[key];
     }
     for (const key of ['index', 'league', 'provider', 'media_provider', 'units_fallback',
-        'weather_provider', 'notify_severity', 'tide_units', 'datum', 'notify_when']) {
+        'weather_provider', 'notify_severity', 'tide_units', 'datum', 'notify_when', 'backend']) {
         if (key in options && !OPTION_CHOICES[key].includes(options[key]))
             options[key] = defaults.options[key];
     }
@@ -423,7 +436,8 @@ function normalizeWidget(raw) {
         ['work', 1, 180], ['short_break', 1, 60],
         ['long_break', 1, 120], ['rounds', 1, 12], ['interval', 10, 86400],
         ['transcode_warn', 0, 50], ['transcode_critical', 0, 50],
-        ['bandwidth_warn', 0, 100000], ['bandwidth_critical', 0, 100000]]) {
+        ['bandwidth_warn', 0, 100000], ['bandwidth_critical', 0, 100000],
+        ['startup_minutes', 1, 120]]) {
         if (key in options)
             options[key] = Math.round(clampNumber(options[key], low, high, defaults.options[key]));
     }
@@ -580,6 +594,7 @@ const OPTION_CHOICES = {
     media_provider: ['plex', 'tautulli', 'jellyfin', 'emby'],
     area: ['local', 'regional', 'wide'],
     basemap: ['dark', 'light'],
+    backend: ['auto', 'vllm', 'llamacpp'],
 };
 const BOOLEAN_OPTIONS = [
     'show_date', 'show_seconds', 'show_bar', 'show_os', 'show_host', 'show_forecast',
@@ -596,6 +611,8 @@ const INTEGER_OPTIONS = {
     // 0 turns a Plex load threshold off; bandwidth limits are Mbps.
     transcode_warn: [0, 50], transcode_critical: [0, 50],
     bandwidth_warn: [0, 100000], bandwidth_critical: [0, 100000],
+    // How long a silent inference backend counts as starting, not down.
+    startup_minutes: [1, 120],
 };
 const MAX_ZONES = 6;
 

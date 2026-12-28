@@ -81,6 +81,8 @@ export const WIDGET_TYPES = {
         'utilities-system-monitor-symbolic'],
     plex_load: ['Plex Server Load', 'Streams, transcodes, bandwidth, and optional host metrics',
         'utilities-system-monitor-symbolic'],
+    inference: ['AI Inference', 'vLLM or llama-server health, model, and metrics, plus LiteLLM',
+        'utilities-system-monitor-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -564,6 +566,41 @@ export const OPTION_SPEC = {
                     '"unit":"%","warn":80,"critical":95} · ' +
                     '{"label":"Memory","query":"100 * sum(nomad_client_host_memory_used) / ' +
                     'sum(nomad_client_host_memory_total)","unit":"%","warn":85,"critical":95}'},
+            {key: 'grafana_dashboard', kind: 'text',
+                label: 'Grafana dashboard URL (optional)',
+                invalid: 'Enter a full http(s) dashboard or panel address'},
+        ],
+    },
+    inference: {
+        description: 'Shows whether your vLLM or llama-server backend is ready, which ' +
+            'model it serves, and, when its /metrics reports them, active requests, ' +
+            'latency, tokens per second, and KV cache use. Only status endpoints are read ' +
+            '(/health, /v1/models, /metrics); no prompt or completion is ever sent. A ' +
+            'backend that stops answering shows as Starting for the startup grace period ' +
+            '(vLLM can take 15–20 minutes to load), then Down. LiteLLM is checked with ' +
+            'its public readiness probe and needs no key. The optional API key is kept in ' +
+            '~/.local/state/widgetry and is only sent to the backend address it was ' +
+            'entered for. For GPU or VRAM use, add a Prometheus address and PromQL checks. ' +
+            'HTTPS certificates are always verified.',
+        rows: [
+            {key: 'backend', kind: 'choice', label: 'Backend',
+                choices: [['auto', 'Detect automatically'], ['vllm', 'vLLM'],
+                    ['llamacpp', 'llama-server (llama.cpp)']]},
+            {key: 'url', kind: 'text', label: 'Backend address',
+                invalid: 'Enter an address such as http://127.0.0.1:8000'},
+            {key: 'token', keys: [], kind: 'secret', label: 'Backend API key (optional)',
+                bind: ['url']},
+            {key: 'startup_minutes', kind: 'int', label: 'Startup grace, minutes',
+                min: 1, max: 120},
+            {key: 'litellm_url', kind: 'text', label: 'LiteLLM address (optional)',
+                invalid: 'Enter an address such as http://127.0.0.1:4000'},
+            {key: 'webui_url', kind: 'text', label: 'Open WebUI address (optional)',
+                invalid: 'Enter an address such as http://127.0.0.1:3000'},
+            {key: 'prometheus_url', kind: 'text', label: 'Prometheus address (optional)',
+                invalid: 'Enter an address such as http://127.0.0.1:9091'},
+            {key: 'checks', kind: 'records', label: 'GPU / host checks (JSON, one per line)',
+                hint: '{"label":"GPU","query":"<your GPU exporter utilization gauge>",' +
+                    '"unit":"%","warn":90,"critical":98}'},
             {key: 'grafana_dashboard', kind: 'text',
                 label: 'Grafana dashboard URL (optional)',
                 invalid: 'Enter a full http(s) dashboard or panel address'},
