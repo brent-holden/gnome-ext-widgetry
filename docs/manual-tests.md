@@ -340,6 +340,46 @@ any other extension's settings window first (one prefs window per host).
       log shows only `GET /health/liveliness`, never `/health`, and the card
       says "This is LiteLLM". Live validation is deferred until this checklist is run
       against the real services.
+- [ ] Downloads (SABnzbd): add the card with Client **SABnzbd**, the
+      SABnzbd address (`http://<host>:8080`, plus the URL base if one is
+      set), and the API key from Config → General → Security. With a
+      download running, confirm the headline speed roughly matches SABnzbd's
+      own speed (both binary units), the detail shows the queue length,
+      remaining size, and time left, and rows show progress, size left,
+      speed, and ETA. Pause the queue and confirm **Paused** with no ETA;
+      resume and confirm it returns. Let a download fail (or use an NZB with
+      missing articles) and confirm a red **Failed** row with SABnzbd's
+      message. If practical, set SABnzbd's "Minimum free space" above the
+      current free space and confirm **Disk full** and a red Disk space row.
+      Enter a wrong key and confirm **Sign-in failed**; stop SABnzbd and
+      confirm the last status is kept and marked stale, then **Offline**
+      after a restart of the extension. With SABnzbd's own log (or a proxy
+      log) confirm only `GET /api?mode=queue` and `mode=history` requests
+      are made, and check `journalctl --user -b` and
+      `~/.config/widgetry/config.json` for the API key: it must not appear.
+      Confirm the card and row clicks open the SABnzbd web UI. Live
+      validation is deferred until this checklist is run against the real
+      service.
+- [ ] Downloads (qBittorrent): add a second card with Client
+      **qBittorrent**, its Web UI address, user name, and password. Confirm
+      the headline speed and the downloading/stalled/seeding counts match
+      qBittorrent's status bar and filters, the upload speed is shown, and
+      rows list errored and downloading torrents first. Pause (stop) a
+      torrent and confirm it shows **Paused**; with only seeding torrents
+      confirm **Seeding**. Enter a wrong password and confirm **Sign-in
+      failed** and that qBittorrent's log shows a single failed sign-in
+      however long the card stays on screen (no ban); click the title and
+      confirm exactly one more attempt; then fix the password and confirm
+      the card signs in. Restart
+      qBittorrent (invalidating the session) and confirm the card signs in
+      again without user action. If qBittorrent bypasses authentication for
+      localhost, clear the user name and password and confirm the card still
+      works with no `/api/v2/auth/login` request. Confirm the password and
+      the SID cookie never appear in `journalctl --user -b`,
+      `~/.config/widgetry/config.json`, or `~/.cache/widgetry`, and that the
+      clicks open the qBittorrent web UI. Stop qBittorrent and confirm the
+      SABnzbd card is unaffected. Live validation is deferred until this
+      checklist is run against the real service.
 - [ ] Countdown: add events with a title, date, time, optional yearly repeat,
       URL, and per-event notification; verify days/hours count down and the
       row opens the URL; confirm a one-shot event stays visible through its

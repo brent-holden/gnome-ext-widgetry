@@ -83,6 +83,8 @@ export const WIDGET_TYPES = {
         'utilities-system-monitor-symbolic'],
     inference: ['AI Inference', 'vLLM or llama-server health, model, and metrics, plus LiteLLM',
         'utilities-system-monitor-symbolic'],
+    downloads: ['Downloads', 'SABnzbd or qBittorrent speed, queue, and recent failures',
+        'folder-download-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -604,6 +606,28 @@ export const OPTION_SPEC = {
             {key: 'grafana_dashboard', kind: 'text',
                 label: 'Grafana dashboard URL (optional)',
                 invalid: 'Enter a full http(s) dashboard or panel address'},
+        ],
+    },
+    downloads: {
+        description: 'Shows your SABnzbd or qBittorrent download speed, queue, time left, ' +
+            'and paused, stalled, disk-full, or failed downloads. Read-only: nothing is ' +
+            'paused, resumed, added, or deleted. SABnzbd needs its API key (Config > ' +
+            'General); its API requires the key in the request address, so Widgetry ' +
+            'never logs or caches that address. qBittorrent signs in with your Web UI ' +
+            'user name and password; the session cookie is kept only in memory. Leave ' +
+            'them empty if qBittorrent skips authentication for this computer. The ' +
+            'secret is kept in ~/.local/state/widgetry and is only sent to the client ' +
+            'and address it was entered for. HTTPS certificates are always verified.',
+        rows: [
+            {key: 'download_client', kind: 'choice', label: 'Client',
+                choices: [['sabnzbd', 'SABnzbd'], ['qbittorrent', 'qBittorrent']]},
+            {key: 'url', kind: 'text', label: 'Web UI address',
+                invalid: 'Enter an address such as http://127.0.0.1:8080'},
+            {key: 'username', kind: 'text', label: 'qBittorrent user name (optional)',
+                invalid: 'Enter a user name without control characters'},
+            {key: 'token', keys: [], kind: 'secret', label: 'SABnzbd API key / qBittorrent password',
+                bind: ['download_client', 'url']},
+            {key: 'count', kind: 'int', label: 'Downloads to show', min: 1, max: 10},
         ],
     },
     command: {

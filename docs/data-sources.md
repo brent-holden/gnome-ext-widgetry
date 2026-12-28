@@ -45,6 +45,7 @@ the online and account widgets below is read on this computer.
 | Prometheus | Your Prometheus `/api/v1/query` (one instant query per check) and `/api/v1/alerts`; optionally your Grafana `/api/health` and alert API | Your PromQL queries, to your Prometheus only. An optional Grafana API token, to your Grafana only, in the `Authorization` header |
 | Plex Server Load | The same Plex `/status/sessions` or Tautulli activity API as the Plex card; optionally your Prometheus `/api/v1/query` for host checks | Your Plex token or Tautulli API key, to the configured server only (as for the Plex card). Optional PromQL host checks, to your Prometheus only |
 | AI Inference | Your vLLM or llama-server `/health`, `/v1/models`, and `/metrics`; optionally LiteLLM's public `/health/readiness` (or `/health/liveliness`) and your Prometheus `/api/v1/query` | An optional backend API key, to the configured backend only, in the `Authorization` header (only for `/v1/models` and `/metrics`). No prompts or completions are ever sent. Optional PromQL checks, to your Prometheus only |
+| Downloads | Your SABnzbd API (`mode=queue`, `mode=history`), or your qBittorrent Web UI API (`/api/v2/auth/login`, `/api/v2/transfer/info`, `/api/v2/torrents/info`) | Your SABnzbd API key, or your qBittorrent user name and password, to the configured client only. SABnzbd requires `apikey` in the API query, which is redacted from diagnostics; the qBittorrent session cookie is kept only in memory |
 | Tasks | The todo.txt file you choose | No |
 | Backup Status | Déjà Dup's settings, or a stamp file's change time | No |
 | Focus Timer | Kept by the desktop in `$XDG_RUNTIME_DIR/widgetry/pomodoro.json` (gone at logout) so Settings can show it | No |
@@ -581,6 +582,80 @@ llama-server there runs with `--metrics`; vLLM always serves `/metrics`.
   and metrics shapes, the startup and outage states, and the LiteLLM failure
   states are fixture-tested, but the card has not been run against the live
   ai-deployment services from this environment. The Asana task stays open
+  until the checklist in [manual-tests.md](manual-tests.md) has been run.
+
+### Download clients (SABnzbd and qBittorrent)
+
+The Downloads card shows one download client: SABnzbd (Usenet) or
+qBittorrent (torrents). It is read-only: it never pauses, resumes, adds,
+removes, or reprioritizes anything. Transmission is not supported yet.
+
+- **Setup.** Choose the client and enter its Web UI address, including any
+  URL base (for example `http://192.0.2.20:8080/sabnzbd`). For SABnzbd, paste
+  the API key from SABnzbd's Config → General → Security (API Key; the NZB key
+  is not enough). For qBittorrent, enter the Web UI user name and password
+  (Tools → Options → Web UI). If qBittorrent is set to bypass authentication
+  for clients on localhost or a whitelisted subnet, leave both empty and the
+  card reads the API without signing in. In the nomad-mediaserver-packs layout
+  SABnzbd listens on port 8080; qBittorrent's own default Web UI port is also
+  8080, so give each its own address.
+- **Secrets.** The API key or password is stored in
+  `~/.local/state/widgetry/credentials.json` (mode 0600), bound to the chosen
+  client and exact address, never in `config.json`, logs, cache names, or card
+  data. Changing the client or address withholds the old secret rather than
+  sending it elsewhere. SABnzbd's API requires `apikey` in the request query:
+  it is on the wire, but diagnostics redact it and the cache identity contains
+  only a fingerprint. qBittorrent receives the password once in a sign-in form
+  (`POST /api/v2/auth/login`) and answers with a session cookie. The cookie is
+  kept only in memory, sent only to the same host, and dropped when the
+  extension is disabled; the card signs in again when qBittorrent rejects it.
+  A rejected sign-in is not repeated: qBittorrent bans an address after a
+  few failures (five by default, for an hour), so after "Sign-in failed" or
+  "Sign-in blocked" the card stops signing in with those credentials until
+  you change the password, user name, or address, or click the card's title
+  to refresh it (one more attempt).
+- **What it shows.** The headline is the current download speed while
+  something is downloading, otherwise the state: Idle, Queued, Paused,
+  Stalled, Checking, Seeding, Error, or Disk full. SABnzbd's detail line shows
+  the queue length, remaining size, and time left; qBittorrent's shows how
+  many torrents are downloading, stalled, seeding, or errored, the time left,
+  and the upload speed. Rows show up to the chosen number of items (errors and
+  active downloads first) with progress, remaining size, speed, and ETA. Sizes
+  and speeds use binary units (KiB, MiB, GiB), as qBittorrent does; SABnzbd's
+  own "MB"/"GB" are binary too. An unknown or infinite ETA is shown as `∞`.
+- **SABnzbd specifics.** A queue reporting Downloading at 0 B/s is shown as
+  Stalled, and a running queue whose items are all paused individually as
+  Paused. When SABnzbd pauses the queue and less than 1 GiB is free in its
+  download or complete folder, the card shows Disk full and a Disk space row
+  (SABnzbd pauses itself below its own "Minimum free space" setting); with
+  less than 1 GiB free while running, the row is a warning. Up to two recent
+  failures from the history (last 10 entries) are shown with SABnzbd's failure
+  message. A history failure keeps the queue and the last good history.
+- **qBittorrent specifics.** qBittorrent 4 and 5 state names are both
+  understood (`pausedDL`/`stoppedDL`, `pausedUP`/`stoppedUP`); completed,
+  stopped torrents are counted but not listed. The full torrent list gives
+  exact counts. If it reaches the 2 MiB reply cap (roughly a thousand or more
+  torrents), the card falls back to the incomplete torrents only and marks the
+  list Partial (seeding counts are then unknown). qBittorrent does not report
+  free disk space in these endpoints, so a full disk appears as errored
+  torrents rather than "Disk full".
+- **Refresh and failures.** The refresh interval is clamped to 5-300 seconds
+  (default 15 s). A transient failure (unreachable, offline, rate limited, or
+  an unreadable reply) keeps the last good status and marks it stale for up
+  to ten minutes (or three refresh intervals, if longer), then shows the
+  failure itself so an old speed does not linger; a
+  rejected key or password, a missing credential, or a blocked redirect is
+  shown immediately. Each client address has its own cache entry (cards
+  with identical settings share it), so one unreachable client never blanks
+  another card.
+- **Clicks and network rules.** Clicking the card or a row opens the client's
+  own web UI. Every request is pinned to the configured host (no cross-host or
+  HTTPS-to-HTTP redirects), HTTP is used only for an `http://` address you
+  entered, and HTTPS certificates are always verified. Addresses with a user
+  name, password, query, or `#` part are refused and never contacted.
+- **Live validation is still required.** The parsers, states, sign-in flow,
+  and redaction are fixture-tested, but the card has not been run against a
+  live SABnzbd or qBittorrent from this environment. The Asana task stays open
   until the checklist in [manual-tests.md](manual-tests.md) has been run.
 
 ### Local countdowns and collection schedules

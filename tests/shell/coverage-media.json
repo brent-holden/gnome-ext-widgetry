@@ -66,6 +66,24 @@
     "checks": [],
     "grafana_dashboard": ""
    }
+  },
+  {
+   "id": "cov-downloads",
+   "type": "downloads",
+   "title": "Downloads",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 916,
+   "y": 16,
+   "width": 250,
+   "refresh": 15,
+   "enabled": true,
+   "options": {
+    "download_client": "sabnzbd",
+    "url": "http://127.0.0.1:8080",
+    "username": "",
+    "count": 5
+   }
   }
  ]
 }

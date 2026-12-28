@@ -1,0 +1,875 @@
+{
+  "sab-queue-downloading": {
+    "path": "/api?mode=queue",
+    "status": 200,
+    "body": {
+      "queue": {
+        "version": "4.4.1",
+        "status": "Downloading",
+        "paused": false,
+        "pause_int": "0",
+        "kbpersec": "10240.00",
+        "speed": "",
+        "speedlimit": "100",
+        "speedlimit_abs": "",
+        "mbleft": "9728.00",
+        "mb": "10752.00",
+        "sizeleft": "",
+        "size": "",
+        "timeleft": "0:15:00",
+        "noofslots": 3,
+        "noofslots_total": 3,
+        "diskspace1": "512.30",
+        "diskspace2": "512.30",
+        "diskspacetotal1": "3725.29",
+        "diskspacetotal2": "3725.29",
+        "have_warnings": "0",
+        "limit": 50,
+        "start": 0,
+        "finish": 0,
+        "slots": [
+          {
+            "index": 0,
+            "nzo_id": "SABnzbd_nzo_placeholder0",
+            "filename": "Example.Show.S01E02.1080p",
+            "status": "Downloading",
+            "mb": "2048.00",
+            "mbleft": "1024.00",
+            "percentage": "50",
+            "timeleft": "0:01:40",
+            "cat": "tv",
+            "priority": "Normal",
+            "size": "2.0 GB",
+            "sizeleft": "1.0 GB"
+          },
+          {
+            "index": 1,
+            "nzo_id": "SABnzbd_nzo_placeholder1",
+            "filename": "Example.Movie.2026.2160p",
+            "status": "Queued",
+            "mb": "8192.00",
+            "mbleft": "8192.00",
+            "percentage": "0",
+            "timeleft": "0:15:00",
+            "cat": "movies",
+            "priority": "Normal",
+            "size": "8.0 GB",
+            "sizeleft": "8.0 GB"
+          },
+          {
+            "index": 2,
+            "nzo_id": "SABnzbd_nzo_placeholder2",
+            "filename": "Example.Album.FLAC",
+            "status": "Paused",
+            "mb": "512.00",
+            "mbleft": "512.00",
+            "percentage": "0",
+            "timeleft": "0:00:00",
+            "cat": "*",
+            "priority": "Normal",
+            "size": "0.5 GB",
+            "sizeleft": "0.5 GB"
+          }
+        ]
+      }
+    }
+  },
+  "sab-queue-paused": {
+    "path": "/api?mode=queue",
+    "status": 200,
+    "body": {
+      "queue": {
+        "version": "4.4.1",
+        "status": "Paused",
+        "paused": true,
+        "pause_int": "0",
+        "kbpersec": "0.00",
+        "speed": "",
+        "speedlimit": "100",
+        "speedlimit_abs": "",
+        "mbleft": "1024.00",
+        "mb": "2048.00",
+        "sizeleft": "",
+        "size": "",
+        "timeleft": "0:00:00",
+        "noofslots": 1,
+        "noofslots_total": 1,
+        "diskspace1": "512.30",
+        "diskspace2": "512.30",
+        "diskspacetotal1": "3725.29",
+        "diskspacetotal2": "3725.29",
+        "have_warnings": "0",
+        "limit": 50,
+        "start": 0,
+        "finish": 0,
+        "slots": [
+          {
+            "index": 0,
+            "nzo_id": "SABnzbd_nzo_placeholder0",
+            "filename": "Example.Show.S01E02.1080p",
+            "status": "Paused",
+            "mb": "2048.00",
+            "mbleft": "1024.00",
+            "percentage": "50",
+            "timeleft": "0:00:00",
+            "cat": "tv",
+            "priority": "Normal",
+            "size": "2.0 GB",
+            "sizeleft": "1.0 GB"
+          }
+        ]
+      }
+    }
+  },
+  "sab-queue-idle": {
+    "path": "/api?mode=queue",
+    "status": 200,
+    "body": {
+      "queue": {
+        "version": "4.4.1",
+        "status": "Idle",
+        "paused": false,
+        "pause_int": "0",
+        "kbpersec": "0.00",
+        "speed": "",
+        "speedlimit": "100",
+        "speedlimit_abs": "",
+        "mbleft": "0.00",
+        "mb": "0.00",
+        "sizeleft": "",
+        "size": "",
+        "timeleft": "0:00:00",
+        "noofslots": 0,
+        "noofslots_total": 0,
+        "diskspace1": "512.30",
+        "diskspace2": "512.30",
+        "diskspacetotal1": "3725.29",
+        "diskspacetotal2": "3725.29",
+        "have_warnings": "0",
+        "limit": 50,
+        "start": 0,
+        "finish": 0,
+        "slots": []
+      }
+    }
+  },
+  "sab-queue-disk-full": {
+    "path": "/api?mode=queue",
+    "status": 200,
+    "body": {
+      "queue": {
+        "version": "4.4.1",
+        "status": "Paused",
+        "paused": true,
+        "pause_int": "0",
+        "kbpersec": "0.00",
+        "speed": "",
+        "speedlimit": "100",
+        "speedlimit_abs": "",
+        "mbleft": "6000.00",
+        "mb": "8192.00",
+        "sizeleft": "",
+        "size": "",
+        "timeleft": "0:00:00",
+        "noofslots": 1,
+        "noofslots_total": 1,
+        "diskspace1": "0.42",
+        "diskspace2": "512.30",
+        "diskspacetotal1": "3725.29",
+        "diskspacetotal2": "3725.29",
+        "have_warnings": "0",
+        "limit": 50,
+        "start": 0,
+        "finish": 0,
+        "slots": [
+          {
+            "index": 0,
+            "nzo_id": "SABnzbd_nzo_placeholder0",
+            "filename": "Example.Movie.2026.2160p",
+            "status": "Paused",
+            "mb": "8192.00",
+            "mbleft": "6000.00",
+            "percentage": "26",
+            "timeleft": "0:00:00",
+            "cat": "movies",
+            "priority": "Normal",
+            "size": "8.0 GB",
+            "sizeleft": "5.9 GB"
+          }
+        ]
+      }
+    }
+  },
+  "sab-queue-stalled": {
+    "path": "/api?mode=queue",
+    "status": 200,
+    "body": {
+      "queue": {
+        "version": "4.4.1",
+        "status": "Downloading",
+        "paused": false,
+        "pause_int": "0",
+        "kbpersec": "0.00",
+        "speed": "",
+        "speedlimit": "100",
+        "speedlimit_abs": "",
+        "mbleft": "2000.00",
+        "mb": "2048.00",
+        "sizeleft": "",
+        "size": "",
+        "timeleft": "0:00:00",
+        "noofslots": 1,
+        "noofslots_total": 1,
+        "diskspace1": "512.30",
+        "diskspace2": "512.30",
+        "diskspacetotal1": "3725.29",
+        "diskspacetotal2": "3725.29",
+        "have_warnings": "0",
+        "limit": 50,
+        "start": 0,
+        "finish": 0,
+        "slots": [
+          {
+            "index": 0,
+            "nzo_id": "SABnzbd_nzo_placeholder0",
+            "filename": "Example.Show.S01E03.1080p",
+            "status": "Downloading",
+            "mb": "2048.00",
+            "mbleft": "2000.00",
+            "percentage": "2",
+            "timeleft": "0:00:00",
+            "cat": "tv",
+            "priority": "Normal",
+            "size": "2.0 GB",
+            "sizeleft": "2.0 GB"
+          }
+        ]
+      }
+    }
+  },
+  "sab-queue-long": {
+    "path": "/api?mode=queue",
+    "status": 200,
+    "body": {
+      "queue": {
+        "version": "4.4.1",
+        "status": "Downloading",
+        "paused": false,
+        "pause_int": "0",
+        "kbpersec": "512.00",
+        "speed": "",
+        "speedlimit": "100",
+        "speedlimit_abs": "",
+        "mbleft": "153600.00",
+        "mb": "204800.00",
+        "sizeleft": "",
+        "size": "",
+        "timeleft": "3:09:20:00",
+        "noofslots": 1,
+        "noofslots_total": 1,
+        "diskspace1": "0.80",
+        "diskspace2": "0.80",
+        "diskspacetotal1": "3725.29",
+        "diskspacetotal2": "3725.29",
+        "have_warnings": "0",
+        "limit": 50,
+        "start": 0,
+        "finish": 0,
+        "slots": [
+          {
+            "index": 0,
+            "nzo_id": "SABnzbd_nzo_placeholder0",
+            "filename": "Example.Archive.Collection",
+            "status": "Downloading",
+            "mb": "204800.00",
+            "mbleft": "153600.00",
+            "percentage": "25",
+            "timeleft": "3:09:20:00",
+            "cat": "misc",
+            "priority": "Normal",
+            "size": "200.0 GB",
+            "sizeleft": "150.0 GB"
+          }
+        ]
+      }
+    }
+  },
+  "sab-history": {
+    "path": "/api?mode=history",
+    "status": 200,
+    "body": {
+      "history": {
+        "noofslots": 3,
+        "day_size": "10.0 G",
+        "week_size": "50.0 G",
+        "month_size": "200.0 G",
+        "total_size": "1.0 T",
+        "slots": [
+          {
+            "nzo_id": "SABnzbd_nzo_placeholderh0",
+            "name": "Example.Show.S01E01.1080p",
+            "status": "Completed",
+            "fail_message": "",
+            "bytes": 2147483648,
+            "size": "2.0 GB",
+            "category": "tv",
+            "completed": 1766800000
+          },
+          {
+            "nzo_id": "SABnzbd_nzo_placeholderh1",
+            "name": "Example.Broken.Release",
+            "status": "Failed",
+            "fail_message": "Aborted, cannot be completed - https://sabnzbd.org/not-complete",
+            "bytes": 1073741824,
+            "size": "1.0 GB",
+            "category": "movies",
+            "completed": 1766790000
+          },
+          {
+            "nzo_id": "SABnzbd_nzo_placeholderh2",
+            "name": "Example.Unpack.Error",
+            "status": "Failed",
+            "fail_message": "Unpacking failed, write error or disk is full?",
+            "bytes": 536870912,
+            "size": "512 MB",
+            "category": "tv",
+            "completed": 1766780000
+          }
+        ]
+      }
+    }
+  },
+  "sab-history-empty": {
+    "path": "/api?mode=history",
+    "status": 200,
+    "body": {
+      "history": {
+        "noofslots": 0,
+        "slots": []
+      }
+    }
+  },
+  "sab-auth-incorrect": {
+    "path": "/api?mode=queue",
+    "status": 200,
+    "body": {
+      "status": false,
+      "error": "API Key Incorrect"
+    }
+  },
+  "sab-auth-required-403": {
+    "path": "/api?mode=queue",
+    "status": 403,
+    "body": {
+      "status": false,
+      "error": "API Key Required"
+    }
+  },
+  "sab-auth-text": {
+    "path": "/api?mode=queue",
+    "status": 200,
+    "body": "error: API Key Incorrect\n"
+  },
+  "sab-malformed": {
+    "path": "/api?mode=queue",
+    "status": 200,
+    "body": "<html><body>Login</body></html>"
+  },
+  "sab-not-found": {
+    "path": "/api?mode=queue",
+    "status": 404,
+    "body": "Not Found"
+  },
+  "qbt-login-ok": {
+    "path": "/api/v2/auth/login",
+    "status": 200,
+    "body": "Ok.",
+    "headers": {
+      "set-cookie": "SID=placeholderSessionCookie0123456789; HttpOnly; SameSite=Strict; path=/"
+    }
+  },
+  "qbt-login-fails": {
+    "path": "/api/v2/auth/login",
+    "status": 200,
+    "body": "Fails."
+  },
+  "qbt-login-unauthorized": {
+    "path": "/api/v2/auth/login",
+    "status": 401,
+    "body": "Fails."
+  },
+  "qbt-login-banned": {
+    "path": "/api/v2/auth/login",
+    "status": 403,
+    "body": "Your IP address has been banned after too many failed authentication attempts."
+  },
+  "qbt-forbidden": {
+    "path": "/api/v2/transfer/info",
+    "status": 403,
+    "body": "Forbidden"
+  },
+  "qbt-transfer": {
+    "path": "/api/v2/transfer/info",
+    "status": 200,
+    "body": {
+      "dl_info_speed": 5242880,
+      "dl_info_data": 123456789012,
+      "up_info_speed": 1048576,
+      "up_info_data": 98765432109,
+      "dl_rate_limit": 0,
+      "up_rate_limit": 0,
+      "dht_nodes": 312,
+      "connection_status": "connected"
+    }
+  },
+  "qbt-transfer-idle": {
+    "path": "/api/v2/transfer/info",
+    "status": 200,
+    "body": {
+      "dl_info_speed": 0,
+      "dl_info_data": 0,
+      "up_info_speed": 0,
+      "up_info_data": 0,
+      "dl_rate_limit": 0,
+      "up_rate_limit": 0,
+      "dht_nodes": 0,
+      "connection_status": "connected"
+    }
+  },
+  "qbt-transfer-disconnected": {
+    "path": "/api/v2/transfer/info",
+    "status": 200,
+    "body": {
+      "dl_info_speed": 0,
+      "dl_info_data": 0,
+      "up_info_speed": 0,
+      "up_info_data": 0,
+      "dl_rate_limit": 0,
+      "up_rate_limit": 0,
+      "dht_nodes": 0,
+      "connection_status": "disconnected"
+    }
+  },
+  "qbt-torrents-mixed": {
+    "path": "/api/v2/torrents/info?filter=all",
+    "status": 200,
+    "body": [
+      {
+        "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "name": "example-distro-amd64.iso",
+        "state": "downloading",
+        "progress": 0.5,
+        "size": 4294967296,
+        "total_size": 4294967296,
+        "amount_left": 2147483648,
+        "dlspeed": 5242880,
+        "upspeed": 0,
+        "eta": 410,
+        "category": "iso",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "name": "example-dataset.tar",
+        "state": "stalledDL",
+        "progress": 0.1,
+        "size": 10737418240,
+        "total_size": 10737418240,
+        "amount_left": 9663676416,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "cccccccccccccccccccccccccccccccccccccccc",
+        "name": "example-paused.mkv",
+        "state": "pausedDL",
+        "progress": 0.3,
+        "size": 1073741824,
+        "total_size": 1073741824,
+        "amount_left": 751619276,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "dddddddddddddddddddddddddddddddddddddddd",
+        "name": "example-stopped-v5.mkv",
+        "state": "stoppedDL",
+        "progress": 0.2,
+        "size": 1073741824,
+        "total_size": 1073741824,
+        "amount_left": 858993459,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "name": "example-queued.iso",
+        "state": "queuedDL",
+        "progress": 0.0,
+        "size": 2147483648,
+        "total_size": 2147483648,
+        "amount_left": 2147483648,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "ffffffffffffffffffffffffffffffffffffffff",
+        "name": "example-meta",
+        "state": "metaDL",
+        "progress": 0.0,
+        "size": 0,
+        "total_size": 0,
+        "amount_left": 0,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "gggggggggggggggggggggggggggggggggggggggg",
+        "name": "example-checking.iso",
+        "state": "checkingDL",
+        "progress": 0.9,
+        "size": 1073741824,
+        "total_size": 1073741824,
+        "amount_left": 107374182,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+        "name": "example-seeding.iso",
+        "state": "uploading",
+        "progress": 1.0,
+        "size": 3221225472,
+        "total_size": 3221225472,
+        "amount_left": 0,
+        "dlspeed": 0,
+        "upspeed": 1048576,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+        "name": "example-stalled-seed.iso",
+        "state": "stalledUP",
+        "progress": 1.0,
+        "size": 3221225472,
+        "total_size": 3221225472,
+        "amount_left": 0,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj",
+        "name": "example-done.iso",
+        "state": "pausedUP",
+        "progress": 1.0,
+        "size": 1073741824,
+        "total_size": 1073741824,
+        "amount_left": 0,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+        "name": "example-done-v5.iso",
+        "state": "stoppedUP",
+        "progress": 1.0,
+        "size": 1073741824,
+        "total_size": 1073741824,
+        "amount_left": 0,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "llllllllllllllllllllllllllllllllllllllll",
+        "name": "example-error.iso",
+        "state": "error",
+        "progress": 0.4,
+        "size": 1073741824,
+        "total_size": 1073741824,
+        "amount_left": 644245094,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+        "name": "example-missing.iso",
+        "state": "missingFiles",
+        "progress": 1.0,
+        "size": 1073741824,
+        "total_size": 1073741824,
+        "amount_left": 0,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      }
+    ]
+  },
+  "qbt-torrents-downloading-only": {
+    "path": "/api/v2/torrents/info?filter=downloading",
+    "status": 200,
+    "body": [
+      {
+        "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "name": "example-distro-amd64.iso",
+        "state": "downloading",
+        "progress": 0.5,
+        "size": 4294967296,
+        "total_size": 4294967296,
+        "amount_left": 2147483648,
+        "dlspeed": 5242880,
+        "upspeed": 0,
+        "eta": 410,
+        "category": "iso",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "name": "example-dataset.tar",
+        "state": "stalledDL",
+        "progress": 0.1,
+        "size": 10737418240,
+        "total_size": 10737418240,
+        "amount_left": 9663676416,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      }
+    ]
+  },
+  "qbt-torrents-seeding": {
+    "path": "/api/v2/torrents/info?filter=all",
+    "status": 200,
+    "body": [
+      {
+        "hash": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+        "name": "example-seeding.iso",
+        "state": "uploading",
+        "progress": 1.0,
+        "size": 3221225472,
+        "total_size": 3221225472,
+        "amount_left": 0,
+        "dlspeed": 0,
+        "upspeed": 1048576,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj",
+        "name": "example-done.iso",
+        "state": "pausedUP",
+        "progress": 1.0,
+        "size": 1073741824,
+        "total_size": 1073741824,
+        "amount_left": 0,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      }
+    ]
+  },
+  "qbt-torrents-stalled": {
+    "path": "/api/v2/torrents/info?filter=all",
+    "status": 200,
+    "body": [
+      {
+        "hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "name": "example-dataset.tar",
+        "state": "stalledDL",
+        "progress": 0.1,
+        "size": 10737418240,
+        "total_size": 10737418240,
+        "amount_left": 9663676416,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      }
+    ]
+  },
+  "qbt-torrents-paused": {
+    "path": "/api/v2/torrents/info?filter=all",
+    "status": 200,
+    "body": [
+      {
+        "hash": "cccccccccccccccccccccccccccccccccccccccc",
+        "name": "example-paused.mkv",
+        "state": "pausedDL",
+        "progress": 0.3,
+        "size": 1073741824,
+        "total_size": 1073741824,
+        "amount_left": 751619276,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      },
+      {
+        "hash": "dddddddddddddddddddddddddddddddddddddddd",
+        "name": "example-stopped-v5.mkv",
+        "state": "stoppedDL",
+        "progress": 0.2,
+        "size": 1073741824,
+        "total_size": 1073741824,
+        "amount_left": 858993459,
+        "dlspeed": 0,
+        "upspeed": 0,
+        "eta": 8640000,
+        "category": "",
+        "num_seeds": 5,
+        "num_leechs": 1,
+        "ratio": 0.5,
+        "added_on": 1766700000,
+        "completion_on": -1,
+        "save_path": "/media/downloads/complete"
+      }
+    ]
+  },
+  "qbt-torrents-empty": {
+    "path": "/api/v2/torrents/info?filter=all",
+    "status": 200,
+    "body": []
+  },
+  "qbt-torrents-malformed": {
+    "path": "/api/v2/torrents/info?filter=all",
+    "status": 200,
+    "body": {
+      "error": "not a list"
+    }
+  }
+}

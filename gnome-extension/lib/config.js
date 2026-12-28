@@ -213,6 +213,14 @@ export const WIDGET_DEFAULTS = {
             prometheus_url: '', checks: [], grafana_dashboard: '',
         },
     },
+    downloads: {
+        title: 'Downloads',
+        // The fetcher clamps the effective poll to 5-300 seconds.
+        refresh: 15,
+        options: {
+            download_client: 'sabnzbd', url: 'http://127.0.0.1:8080', username: '', count: 5,
+        },
+    },
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -310,7 +318,7 @@ export const WIDGET_TYPES = [
     'syncthing', 'email', 'packages', 'tasks', 'backup', 'pomodoro',
     'clipboard', 'photo', 'plugin', 'radar', 'alerts', 'tides',
     'countdown', 'trash', 'domains', 'plex', 'jellyfin', 'prometheus',
-    'plex_load', 'inference',
+    'plex_load', 'inference', 'downloads',
 ];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
 export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
@@ -426,7 +434,8 @@ function normalizeWidget(raw) {
             options[key] = defaults.options[key];
     }
     for (const key of ['index', 'league', 'provider', 'media_provider', 'units_fallback',
-        'weather_provider', 'notify_severity', 'tide_units', 'datum', 'notify_when', 'backend']) {
+        'weather_provider', 'notify_severity', 'tide_units', 'datum', 'notify_when', 'backend',
+        'download_client']) {
         if (key in options && !OPTION_CHOICES[key].includes(options[key]))
             options[key] = defaults.options[key];
     }
@@ -595,6 +604,7 @@ const OPTION_CHOICES = {
     area: ['local', 'regional', 'wide'],
     basemap: ['dark', 'light'],
     backend: ['auto', 'vllm', 'llamacpp'],
+    download_client: ['sabnzbd', 'qbittorrent'],
 };
 const BOOLEAN_OPTIONS = [
     'show_date', 'show_seconds', 'show_bar', 'show_os', 'show_host', 'show_forecast',

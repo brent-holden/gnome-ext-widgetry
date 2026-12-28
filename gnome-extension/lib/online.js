@@ -18,6 +18,10 @@ import {isApproved, pluginApprovalId} from './approvals.js';
 import {MAX_WIDGETS} from './config.js';
 import {getSecret} from './credentials.js';
 import {
+    DEFAULT_POLL as DOWNLOAD_DEFAULT_POLL, MAX_REPLY as DOWNLOAD_MAX_REPLY,
+    clientFor as downloadClient, downloadBase, downloadsCacheKey, staleLimit as downloadStaleLimit, pollInterval as pollDownloads, qbittorrent, qbtStatus, sabnzbd,
+} from './downloads.js';
+import {
     DOMAIN_CACHE_SECONDS, parseRdap, probeTls, rdapError, rdapUrl,
 } from './domains.js';
 import {
@@ -278,7 +282,9 @@ export async function imapStatus(host, port, username, password, folder, cancell
     }
 }
 
-const ok = status => status !== null && status >= 200 && status < 300;
+// Only a numeric 2xx is success; null (unreachable) and the BLOCKED symbol
+// are not (a Symbol must never reach a numeric comparison).
+const ok = status => typeof status === 'number' && status >= 200 && status < 300;
 
 // Data for every type in livecards.js LIVE_TYPES except next_meeting.
 // `fetch(url, options)`, `imap(...)` and `secret(id, name, bound)` are
@@ -315,6 +321,15 @@ export class Online {
         this._inferenceGood = new Map(); // inference metrics key -> last good metrics
         this._inferenceProbe = new Map(); // backend base fingerprint -> {verdict, at} (LiteLLM check)
         this._inferenceOutage = new Map(); // inference metrics key -> time an outage was seen
+        this._downloadGood = new Map(); // downloads cache key -> last good status
+        // downloads cache key -> qBittorrent session cookie. Memory only: never
+        // written to disk, a cache key, a result, or a log.
+        this._downloadSessions = new Map();
+        // downloads cache key -> 'auth' or 'banned' after qBittorrent rejected
+        // a sign-in. The same credentials are not tried again (qBittorrent bans
+        // an address after a few failures) until the password, user name, or
+        // address changes (a new key) or the user refreshes the card.
+        this._downloadSignIn = new Map();
         // Bounded in-memory check history, sized for every check on every card
         // so a full desktop never evicts a series before its next sample.
         this._series = new SeriesStore({maxKeys: MAX_SERIES_KEYS});
@@ -355,6 +370,9 @@ export class Online {
         this._inferenceGood.clear();
         this._inferenceProbe.clear();
         this._inferenceOutage.clear();
+        this._downloadGood.clear();
+        this._downloadSessions.clear();
+        this._downloadSignIn.clear();
         this._series.clear();
         this._keySets.clear();
         this._tideStations.clear();
@@ -394,6 +412,8 @@ export class Online {
                 continue;
             if (key.startsWith('tides:'))
                 this._tideRetry.delete(key);
+            // A manual refresh allows one more qBittorrent sign-in attempt.
+            this._downloadSignIn.delete(key);
             this._throttle.expire(key);
         }
     }
@@ -1383,6 +1403,164 @@ export class Online {
 
     _jellyfin(widget, options) {
         return this._plex(widget, options);
+    }
+
+    // -- Download clients (SABnzbd, qBittorrent) -------------------------------
+
+    // The last good status survives transient failures with a stale marker;
+    // authentication and configuration failures replace it at once.
+    // Stale data is shown for at most three polls or ten minutes, whichever
+    // is longer, so an old speed cannot stay as the headline.
+    _staleDownloads(key, code, poll = DOWNLOAD_DEFAULT_POLL) {
+        const previous = this._downloadGood.get(key);
+        const transient = ['unreachable', 'offline', 'rate-limited', 'bad-reply'];
+        const expired = previous && now() - (previous.updated_at ?? 0) > downloadStaleLimit(poll);
+        if (!previous || !transient.includes(code) || expired) {
+            this._downloadGood.delete(key);
+            return failure(code);
+        }
+        return {...previous, stale: true, last_error: code};
+    }
+
+    _downloads(widget, options) {
+        const provider = downloadClient(options.download_client);
+        const base = downloadBase(options.url);
+        if (!base)
+            return null;
+        const username = provider.id === 'qbittorrent' ? String(options.username ?? '') : '';
+        const binding = `${provider.id}|${options.url}`;
+        const secret = this._secret(widget.id, 'token', binding);
+        const key = downloadsCacheKey(provider.id, base, username, secret);
+        if (offline())
+            return this._downloadGood.has(key)
+                ? this._staleDownloads(key, 'offline', pollDownloads(widget.refresh)) : failure('offline');
+        // SABnzbd always needs its API key. qBittorrent may skip sign-in for
+        // this computer ("Bypass authentication for clients on localhost" or
+        // a whitelisted subnet), so it is tried without a password first.
+        if (provider.id === 'sabnzbd' && !secret)
+            return failure('no-token');
+        const poll = pollDownloads(widget.refresh);
+        const fetchOptions = request => ({
+            method: request.method,
+            headers: request.headers,
+            body: request.body,
+            ...(request.contentType ? {contentType: request.contentType} : {}),
+            allowedHosts: [sources.hostOf(base)],
+        });
+        const producer = provider.id === 'sabnzbd'
+            ? () => this._sabnzbd(key, base, secret, fetchOptions)
+            : () => this._qbittorrent(key, base, username, secret, fetchOptions);
+        return this._get(key, {...widget, refresh: poll}, async () => {
+            const result = await producer();
+            if (result.error)
+                return this._staleDownloads(key, result.error, poll);
+            const data = {...result, link: provider.webUrl(base), updated_at: now()};
+            this._remember(this._downloadGood, key, data);
+            return data;
+        }, poll);
+    }
+
+    async _sabnzbd(key, base, apiKey, fetchOptions) {
+        const queueRequest = sabnzbd.queueRequest(base, apiKey);
+        const [status, body] = await this._fetch(queueRequest.url, fetchOptions(queueRequest));
+        if (status === BLOCKED)
+            return {error: 'blocked'};
+        // Some versions answer a wrong key with 403 and a JSON error body.
+        const queue = body?.length ? sabnzbd.parseQueue(body) : null;
+        if (queue?.error)
+            return queue;
+        if (!ok(status))
+            return statusError(status);
+        if (queue === null)
+            return {error: 'bad-reply'};
+        // History is optional: a failure keeps the queue and the last good
+        // history (if any) rather than blanking the card.
+        const historyRequest = sabnzbd.historyRequest(base, apiKey);
+        const [historyStatus, historyBody] = await this._fetch(
+            historyRequest.url, fetchOptions(historyRequest));
+        const history = historyStatus !== BLOCKED && ok(historyStatus)
+            ? sabnzbd.parseHistory(historyBody) : null;
+        if (history && !history.error) {
+            queue.history = history;
+            queue.failures = history.failures;
+        } else {
+            const previous = this._downloadGood.get(key)?.history ?? null;
+            queue.history = previous;
+            queue.failures = previous?.failures ?? 0;
+            queue.history_error = history?.error ??
+                (historyStatus === BLOCKED ? 'blocked' : statusError(historyStatus).error);
+        }
+        return queue;
+    }
+
+    async _qbittorrent(key, base, username, password, fetchOptions) {
+        const call = request => this._fetch(request.url, fetchOptions(request));
+        const cookie = () => this._downloadSessions.get(key) ?? '';
+        const signIn = async () => {
+            this._downloadSessions.delete(key);
+            if (!username && !password)
+                return {error: 'no-token'};
+            const rejected = this._downloadSignIn.get(key);
+            if (rejected)
+                return {error: rejected};
+            const request = qbittorrent.loginRequest(base, username, password);
+            const [status, body, headers] = await this._fetch(request.url,
+                {...fetchOptions(request), includeHeaders: true});
+            if (status === BLOCKED)
+                return {error: 'blocked'};
+            const login = qbittorrent.parseLogin(status, body, headers ?? {});
+            if (login.cookie) {
+                this._downloadSignIn.delete(key);
+                this._remember(this._downloadSessions, key, login.cookie);
+            } else if (login.error === 'auth' || login.error === 'banned') {
+                this._remember(this._downloadSignIn, key, login.error);
+            }
+            return login;
+        };
+        let [status, body] = await call(qbittorrent.transferRequest(base, cookie()));
+        // qBittorrent answers 403 (401 on some versions) without a valid
+        // session: sign in once and retry.
+        if (status === 403 || status === 401) {
+            const login = await signIn();
+            if (login.error)
+                return login;
+            [status, body] = await call(qbittorrent.transferRequest(base, cookie()));
+        }
+        if (status === BLOCKED)
+            return {error: 'blocked'};
+        if (!ok(status))
+            return statusError(status);
+        const transfer = qbittorrent.parseTransfer(body);
+        if (transfer === null)
+            return {error: 'bad-reply'};
+        // The full list gives exact counts. A list that hit the reply cap
+        // was cut off, so fall back to the incomplete torrents only.
+        const [listStatus, listBody] = await call(qbittorrent.torrentsRequest(base, cookie(), 'all'));
+        const listOk = listStatus !== BLOCKED && ok(listStatus);
+        const torrents = listOk && (listBody?.length ?? 0) < DOWNLOAD_MAX_REPLY
+            ? qbittorrent.parseTorrents(listBody) : null;
+        let listError = '';
+        if (!torrents && listOk && (listBody?.length ?? 0) >= DOWNLOAD_MAX_REPLY) {
+            listError = 'too-large';
+            const [partStatus, partBody] = await call(
+                qbittorrent.torrentsRequest(base, cookie(), 'downloading'));
+            const part = partStatus !== BLOCKED && ok(partStatus) &&
+                (partBody?.length ?? 0) < DOWNLOAD_MAX_REPLY
+                ? qbittorrent.parseTorrents(partBody) : null;
+            const data = qbtStatus(transfer, part, {partial: true});
+            data.list_error = listError;
+            return data;
+        }
+        if (!torrents) {
+            if (listStatus === BLOCKED)
+                listError = 'blocked';
+            else
+                listError = listOk ? 'bad-reply' : statusError(listStatus).error;
+        }
+        const data = qbtStatus(transfer, torrents);
+        if (listError)
+            data.list_error = listError;
+        return data;
     }
 
     // -- Prometheus / Grafana ----------------------------------------------
