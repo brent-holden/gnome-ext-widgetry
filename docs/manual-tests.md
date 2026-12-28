@@ -308,6 +308,38 @@ any other extension's settings window first (one prefs window per host).
       confirm "Invalid address" with no request made. If a GPU exporter is
       added later, add its utilization check and confirm it. Live validation
       is deferred until this checklist is run against the real services.
+- [ ] AI Inference (ai-deployment): add the card with Backend **Detect
+      automatically**, the GPU node's `http://<host>:8000`, API key
+      `no-key-required`, LiteLLM `http://<proxy>:4000`, and Open WebUI
+      `http://<host>:3000`. With vLLM running, confirm the row is labelled
+      vLLM, **Ready**, `qwen4-35b-a3b 655K ctx`, and that LiteLLM shows OK
+      with its version. Confirm Requests, Latency, Tokens (after the second
+      poll), and KV cache rows; run a chat in Open WebUI and confirm active
+      requests rise, tokens/s roughly matches the benchmark decode speed, and
+      the latency row switches from "average since start" to "last …". Clear
+      the API key and confirm "Model list needs the API key" while the card
+      stays Ready. With `journalctl -f` or a proxy log, confirm only GET
+      `/health/liveliness`, `/health`, `/v1/models`, `/metrics`, and
+      `/health/readiness` requests
+      are made (no `/v1/chat/completions`, no LiteLLM `/health`). Stop vLLM
+      and start llama-server (`nomad job stop vllm && nomad job run
+      jobs/llama-server.nomad.hcl`); confirm the card shows **Starting**
+      ("Loading model"), then llama-server **Ready** with no Latency row and a
+      Tokens row with "decode avg". Switch back to vLLM and confirm the card
+      stays **Starting** (not Down, no flapping) for the whole 15–20 minute
+      cold start, then Ready; record the actual start time and adjust the
+      grace if needed. Set the grace to 1 minute with the backend stopped and
+      confirm **Down** after a minute. Stop LiteLLM and confirm only its row
+      turns red and the headline says "LiteLLM unreachable". Confirm the card
+      click opens Open WebUI and the LiteLLM row opens LiteLLM's docs page;
+      add a Grafana dashboard URL and confirm backend rows open it. Enter a
+      LiteLLM address with `user:pass@` and confirm "Invalid address" with no
+      request made. Enter the LiteLLM address as the backend address and
+      confirm "This is LiteLLM" with no request to the proxy's `/health`; then
+      clear the LiteLLM field (backend still the proxy) and confirm the proxy
+      log shows only `GET /health/liveliness`, never `/health`, and the card
+      says "This is LiteLLM". Live validation is deferred until this checklist is run
+      against the real services.
 - [ ] Countdown: add events with a title, date, time, optional yearly repeat,
       URL, and per-event notification; verify days/hours count down and the
       row opens the URL; confirm a one-shot event stays visible through its

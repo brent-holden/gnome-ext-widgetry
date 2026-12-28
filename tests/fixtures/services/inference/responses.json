@@ -1,0 +1,208 @@
+{
+  "vllm-health-ready": {
+    "path": "/health",
+    "status": 200,
+    "body": ""
+  },
+  "vllm-health-dead": {
+    "path": "/health",
+    "status": 503,
+    "body": ""
+  },
+  "vllm-starting": {
+    "path": "/health",
+    "status": null,
+    "body": ""
+  },
+  "vllm-models": {
+    "path": "/v1/models",
+    "status": 200,
+    "body": {
+      "object": "list",
+      "data": [
+        {
+          "id": "qwen4-35b-a3b",
+          "object": "model",
+          "created": 1766800000,
+          "owned_by": "vllm",
+          "root": "/llm/models/qwen4-int4-gptq",
+          "parent": null,
+          "max_model_len": 655360,
+          "permission": [
+            {
+              "id": "modelperm-placeholder",
+              "object": "model_permission",
+              "allow_sampling": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "vllm-models-unauthorized": {
+    "path": "/v1/models",
+    "status": 401,
+    "body": {
+      "error": "Unauthorized"
+    }
+  },
+  "llamacpp-health-ready": {
+    "path": "/health",
+    "status": 200,
+    "body": {
+      "status": "ok"
+    }
+  },
+  "llamacpp-health-loading": {
+    "path": "/health",
+    "status": 503,
+    "body": {
+      "error": {
+        "code": 503,
+        "message": "Loading model",
+        "type": "unavailable_error"
+      }
+    }
+  },
+  "llamacpp-models": {
+    "path": "/v1/models",
+    "status": 200,
+    "body": {
+      "models": [
+        {
+          "name": "qwen4-35b-a3b",
+          "model": "qwen4-35b-a3b",
+          "type": "model",
+          "capabilities": [
+            "completion"
+          ]
+        }
+      ],
+      "object": "list",
+      "data": [
+        {
+          "id": "qwen4-35b-a3b",
+          "object": "model",
+          "created": 1766800000,
+          "owned_by": "llamacpp",
+          "meta": {
+            "vocab_type": 2,
+            "n_vocab": 151936,
+            "n_ctx_train": 262144,
+            "n_embd": 2048,
+            "n_params": 35000000000,
+            "size": 21000000000
+          }
+        }
+      ]
+    }
+  },
+  "llamacpp-metrics-disabled": {
+    "path": "/metrics",
+    "status": 501,
+    "body": {
+      "error": {
+        "code": 501,
+        "message": "This server does not support metrics endpoint. Start it with `--metrics`",
+        "type": "not_supported_error"
+      }
+    }
+  },
+  "llamacpp-metrics-unauthorized": {
+    "path": "/metrics",
+    "status": 401,
+    "body": {
+      "error": {
+        "code": 401,
+        "message": "Invalid API Key",
+        "type": "authentication_error"
+      }
+    }
+  },
+  "litellm-readiness": {
+    "path": "/health/readiness",
+    "status": 200,
+    "body": {
+      "status": "healthy",
+      "db": "Not connected",
+      "cache": null,
+      "litellm_version": "1.108.26",
+      "success_callbacks": [
+        "sync_deployment_callback_on_success"
+      ],
+      "use_aiohttp_transport": true
+    }
+  },
+  "litellm-readiness-unhealthy": {
+    "path": "/health/readiness",
+    "status": 503,
+    "body": {
+      "detail": {
+        "error": "Service Unhealthy (database not reachable)"
+      }
+    }
+  },
+  "litellm-readiness-missing": {
+    "path": "/health/readiness",
+    "status": 404,
+    "body": {
+      "detail": "Not Found"
+    }
+  },
+  "litellm-liveliness": {
+    "path": "/health/liveliness",
+    "status": 200,
+    "body": "I'm alive!"
+  },
+  "litellm-unreachable": {
+    "path": "/health/readiness",
+    "status": null,
+    "body": ""
+  },
+  "litellm-html": {
+    "path": "/health/readiness",
+    "status": 200,
+    "body": "<!doctype html><title>Not LiteLLM</title>"
+  },
+  "vllm-liveliness-missing": {
+    "path": "/health/liveliness",
+    "status": 404,
+    "body": {
+      "detail": "Not Found"
+    }
+  },
+  "llamacpp-liveliness-unauthorized": {
+    "path": "/health/liveliness",
+    "status": 401,
+    "body": {
+      "error": {
+        "code": 401,
+        "message": "Invalid API Key",
+        "type": "authentication_error"
+      }
+    }
+  },
+  "llamacpp-liveliness-loading": {
+    "path": "/health/liveliness",
+    "status": 503,
+    "body": {
+      "error": {
+        "code": 503,
+        "message": "Loading model",
+        "type": "unavailable_error"
+      }
+    }
+  },
+  "litellm-health-unauthorized": {
+    "path": "/health",
+    "status": 401,
+    "body": {
+      "error": {
+        "message": "Authentication Error, No api key passed in.",
+        "type": "auth_error",
+        "param": "None",
+        "code": "401"
+      }
+    }
+  }
+}

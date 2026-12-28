@@ -26,6 +26,28 @@
     "grafana_url": "",
     "grafana_dashboard": ""
    }
+  },
+  {
+   "id": "cov-inference",
+   "type": "inference",
+   "title": "AI Inference",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 316,
+   "y": 16,
+   "width": 250,
+   "refresh": 30,
+   "enabled": true,
+   "options": {
+    "backend": "auto",
+    "url": "http://127.0.0.1:8000",
+    "startup_minutes": 25,
+    "litellm_url": "",
+    "webui_url": "",
+    "prometheus_url": "",
+    "checks": [],
+    "grafana_dashboard": ""
+   }
   }
  ]
 }

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "family": "inference",
+  "provider": "vLLM OpenAI server /health, /v1/models, /metrics; llama.cpp llama-server /health, /v1/models, /metrics; LiteLLM proxy /health/readiness and /health/liveliness",
+  "provenance": {
+    "kind": "synthetic",
+    "source": "Response shapes from the vLLM and llama.cpp server documentation and source (vLLM V1 vllm:* metric names, the legacy vllm:gpu_cache_usage_perc name, llama-server llamacpp:* metrics and its 503 'Loading model' and 501 metrics-disabled bodies) and LiteLLM's readiness/liveness probes. Endpoints and ports follow the local ai-deployment repo: jobs/vllm.nomad.hcl (/health on :8000, --api-key, 15-20 min cold start), jobs/llama-server.nomad.hcl (/health, --metrics, :8000), jobs/litellm.nomad.hcl (/health/liveliness on :4000), jobs/open-webui.nomad.hcl (:3000).",
+    "date": "2026-12-27",
+    "notes": "Model name and context come from the ai-deployment job files; numbers are invented. Addresses use 127.0.0.1, TEST-NET-1 (192.0.2.0/24), or example.test. No API keys, master keys, or private hostnames. LiteLLM's authenticated /health is deliberately absent: it sends a request to every model. Live validation against the ai-deployment services is deferred and is not claimed by these fixtures."
+  },
+  "files": {
+    "responses.json": "Keyed {path, status, body} replies: vLLM ready (empty 200), dead engine (503), not listening (null status, the 15-20 min cold start), model list and its 401 without the API key; llama-server ready, 503 Loading model, model list, metrics disabled (501) and unauthorized (401); LiteLLM readiness healthy, unhealthy 503, missing readiness (404) with liveliness fallback, unreachable, and an HTML page; LiteLLM-guard probes on the backend address: vLLM /health/liveliness 404, llama-server 401 (with --api-key) and 503 (loading), and the 401 LiteLLM /health a master-keyed proxy would give (never requested by the card)",
+    "vllm-metrics.txt": "vLLM V1 /metrics: 1 running, 0 waiting, KV cache 0.42, token counters, 42 finished requests across finished_reason labels, e2e latency and TTFT histograms, plus unrelated python/process metrics",
+    "vllm-metrics-later.txt": "The same backend 30 s later: +3000 prompt and +3000 generation tokens, +2 requests, +20 s latency over 2 requests, +1 s TTFT over 2",
+    "vllm-metrics-legacy.txt": "Older vLLM names (vllm:gpu_cache_usage_perc), idle, without request/latency series",
+    "llamacpp-metrics.txt": "llama-server --metrics: counters, 64.7 tok/s average generation, 1 processing, 0 deferred, no KV-cache ratio and no request/latency series",
+    "llamacpp-metrics-later.txt": "The same llama-server 30 s later: +1800 generated tokens, idle",
+    "unrelated-metrics.txt": "A /metrics page with no vllm: or llamacpp: series (not an inference backend)",
+    "configs.json": "Option sets: vLLM auto-detect only; the ai-deployment layout (backend, LiteLLM, Open WebUI); explicit llama-server with a 5 minute grace; vLLM with LiteLLM, Prometheus GPU check, and Grafana; a refused LiteLLM address with credentials; backend address equal to the LiteLLM address (same origin, also with a path), and a backend address that is a LiteLLM proxy without a LiteLLM address configured"
+  }
+}

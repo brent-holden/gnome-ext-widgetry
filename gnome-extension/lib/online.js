@@ -43,6 +43,14 @@ import {
 } from './sessions.js';
 import {SeriesStore} from './series.js';
 import {MAX_LOAD_CHECKS, loadProvider, loadSummary} from './plexload.js';
+import {
+    HEALTH_MIN_INTERVAL as INFERENCE_HEALTH_INTERVAL, LITELLM_MIN_INTERVAL, METRICS_MIN_INTERVAL,
+    MODELS_MAX_AGE, backendChoice, backendIsLitellm, healthRequest as inferenceHealthRequest,
+    inferenceBase, litellmProbeRequest, litellmRequest, metricRates, probeVerdict, metricsRequest as inferenceMetricsRequest,
+    modelsRequest as inferenceModelsRequest, parseHealth as parseInferenceHealth,
+    parseLitellm, parseMetrics as parseInferenceMetrics, parseModels as parseInferenceModels,
+    trackAvailability,
+} from './inference.js';
 import {effectiveSettings, loadPlugin, sourceUrl, textData} from './plugins.js';
 import {Providers, Throttle} from './providers.js';
 import * as radar from './radar.js';
@@ -70,8 +78,9 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 const TIMEOUT = 15;
 // Every Prometheus check on a full desktop (40 cards x 12 checks).
 const MAX_CHECK_KEYS = MAX_WIDGETS * MAX_PROMETHEUS_CHECKS;
-// Plus three load series (streams, transcodes, bandwidth) per card.
-const MAX_SERIES_KEYS = MAX_CHECK_KEYS + MAX_WIDGETS * 3;
+// Plus three load series (streams, transcodes, bandwidth) per card, and two
+// inference series (active requests, tokens per second) per card.
+const MAX_SERIES_KEYS = MAX_CHECK_KEYS + MAX_WIDGETS * 3 + MAX_WIDGETS * 2;
 
 const now = () => GLib.get_real_time() / 1e6;
 const failure = code => ({error: code, updated_at: now()});
@@ -301,6 +310,11 @@ export class Online {
         this._sessionGood = new Map(); // sessions cache key -> last good data
         this._checkGood = new Map(); // prometheus check cache key -> last good evaluation
         this._checkSuccess = new Map(); // prometheus check cache key -> last success time
+        this._inferenceState = new Map(); // inference health key -> availability + model identity
+        this._inferenceSample = new Map(); // inference metrics key -> previous scrape (for rates)
+        this._inferenceGood = new Map(); // inference metrics key -> last good metrics
+        this._inferenceProbe = new Map(); // backend base fingerprint -> {verdict, at} (LiteLLM check)
+        this._inferenceOutage = new Map(); // inference metrics key -> time an outage was seen
         // Bounded in-memory check history, sized for every check on every card
         // so a full desktop never evicts a series before its next sample.
         this._series = new SeriesStore({maxKeys: MAX_SERIES_KEYS});
@@ -336,6 +350,11 @@ export class Online {
         this._sessionGood.clear();
         this._checkGood.clear();
         this._checkSuccess.clear();
+        this._inferenceState.clear();
+        this._inferenceSample.clear();
+        this._inferenceGood.clear();
+        this._inferenceProbe.clear();
+        this._inferenceOutage.clear();
         this._series.clear();
         this._keySets.clear();
         this._tideStations.clear();
@@ -1626,6 +1645,15 @@ export class Online {
         // host checks would be fetched and discarded; skip them.
         if (!base)
             return {plex, history, checks: [], prometheus: null, updated_at: now(), stale: false};
+        const {checks, prometheus} = this._hostChecks(widget, options);
+        const stale = Boolean(plex?.stale) || checks.some(check => check?.stale);
+        return {plex, history, checks, prometheus, updated_at: now(), stale};
+    }
+
+    // Optional host checks (Plex server load, AI inference): one
+    // _prometheusCheck per record, so each has its own key, history, and
+    // stale cap. Nothing is fetched without a usable Prometheus address.
+    _hostChecks(widget, options) {
         const configured = String(options.prometheus_url ?? '');
         const prometheusRoot = prometheusBase(configured);
         let prometheus = null;
@@ -1639,8 +1667,256 @@ export class Online {
             // Refused (credentials, query, fragment): reported, never fetched.
             prometheus = {invalid: true};
         }
-        const stale = Boolean(plex?.stale) || checks.some(check => check?.stale);
-        return {plex, history, checks, prometheus, updated_at: now(), stale};
+        return {checks, prometheus};
+    }
+
+    // -- AI inference ---------------------------------------------------------
+    //
+    // Only GET requests to status endpoints: the backend's /health,
+    // /v1/models, and /metrics, and LiteLLM's public readiness/liveness
+    // probes. No completion is ever sent. The optional API key goes only to
+    // /v1/models and /metrics on the configured backend host, in an
+    // Authorization header; cache keys hold only its fingerprint. Health,
+    // metrics, LiteLLM, and each host check have separate cache keys, so one
+    // failing source never blanks another.
+    _inferenceHealth(widget, base, key, secret) {
+        const request = inferenceHealthRequest(base);
+        const allowedHosts = [sources.hostOf(base)];
+        const probeKey = fingerprint(base);
+        return this._get(key, widget, async () => {
+            const previous = this._inferenceState.get(key) ?? null;
+            const continuous = previous?.down_since === null &&
+                typeof previous?.last_ready === 'number';
+            // LiteLLM guard: before the first /health on this address, and
+            // again after any failure, ask the LiteLLM-only liveness path.
+            // A LiteLLM answer means /health is never called here (it would
+            // send a request to every model); the verdict is rechecked at
+            // most every 10 minutes.
+            const cached = this._inferenceProbe.get(probeKey);
+            const fresh = cached && now() - cached.at < 600;
+            if (cached?.verdict === 'litellm' && fresh)
+                return {error: 'is-litellm', reason: 'probe', updated_at: now()};
+            // A "backend" verdict is trusted only while fresh, even when the
+            // backend stays ready, so a proxy swapped in on the same address
+            // is caught by the safe probe before its /health is called.
+            if (!(continuous && cached?.verdict === 'backend' && fresh)) {
+                const probe = litellmProbeRequest(base);
+                const [probeStatus, probeBody] = await this._fetch(probe.url, {
+                    method: probe.method, headers: probe.headers, body: probe.body, allowedHosts,
+                });
+                const verdict = probeStatus === BLOCKED ? null : probeVerdict(probeStatus, probeBody);
+                if (verdict)
+                    this._remember(this._inferenceProbe, probeKey, {verdict, at: now()});
+                if (verdict === 'litellm') {
+                    this._inferenceState.delete(key);
+                    return {error: 'is-litellm', reason: 'probe', updated_at: now()};
+                }
+                if (verdict === null) {
+                    // No answer at all (or a refused redirect): /health would
+                    // fare no better, so it is not sent this round.
+                    const at = now();
+                    const parsed = {error: probeStatus === BLOCKED ? 'blocked' : 'unreachable'};
+                    const availability = trackAvailability(previous, parsed, at);
+                    const result = {
+                        state: null, error: parsed.error, message: '',
+                        detected: previous?.detected ?? null, models: null, models_error: null,
+                        last_ready: availability.last_ready, down_since: availability.down_since,
+                        drops: availability.drops, updated_at: at,
+                    };
+                    this._remember(this._inferenceState, key, {...result, models_at: null});
+                    return result;
+                }
+            }
+            const [status, body] = await this._fetch(request.url, {
+                method: request.method, headers: request.headers, body: request.body, allowedHosts,
+            });
+            const at = now();
+            const parsed = status === BLOCKED ? {error: 'blocked'} : parseInferenceHealth(status, body);
+            const availability = trackAvailability(previous, parsed, at);
+            // Model identity is re-read after every outage and at most every
+            // MODELS_MAX_AGE seconds while the backend stays up.
+            let models = continuous ? previous.models ?? null : null;
+            let modelsError = continuous ? previous.models_error ?? null : null;
+            let modelsAt = continuous ? previous.models_at ?? null : null;
+            let detected = continuous ? previous.detected ?? null : null;
+            if (parsed.state === 'ready') {
+                if (!continuous || modelsAt === null || at - modelsAt >= MODELS_MAX_AGE) {
+                    const modelsReq = inferenceModelsRequest(base, secret);
+                    const [modelStatus, modelBody] = await this._fetch(modelsReq.url, {
+                        method: modelsReq.method, headers: modelsReq.headers,
+                        body: modelsReq.body, allowedHosts,
+                    });
+                    const list = ok(modelStatus) ? parseInferenceModels(modelBody) : null;
+                    modelsAt = at;
+                    if (list) {
+                        models = list.models;
+                        modelsError = null;
+                        detected = list.hint ?? detected;
+                    } else {
+                        models = null;
+                        modelsError = modelStatus === BLOCKED ? 'blocked'
+                            : ok(modelStatus) ? 'bad-reply' : statusError(modelStatus).error;
+                    }
+                }
+                detected = detected ?? parsed.hint ?? null;
+            } else {
+                models = null;
+                modelsError = null;
+                modelsAt = null;
+                // Keep the last detected backend through an outage so the
+                // startup hint fits it; it is re-detected once ready.
+                detected = parsed.hint ?? previous?.detected ?? null;
+            }
+            const result = {
+                state: parsed.state ?? null,
+                error: parsed.error ?? null,
+                message: parsed.message ?? '',
+                detected,
+                models,
+                models_error: modelsError,
+                last_ready: availability.last_ready,
+                down_since: availability.down_since,
+                drops: availability.drops,
+                updated_at: at,
+            };
+            this._remember(this._inferenceState, key, {...result, models_at: modelsAt});
+            return result;
+        }, INFERENCE_HEALTH_INTERVAL);
+    }
+
+    // Transient metrics failures keep the last good scrape for the shared
+    // stale window; auth/not-enabled failures replace it at once.
+    _staleMetrics(key, code) {
+        const previous = this._inferenceGood.get(key);
+        const transient = ['unreachable', 'offline', 'rate-limited', 'timeout'];
+        if (!previous || !transient.includes(code) ||
+                now() - (previous.updated_at ?? 0) > staleLimit(MIN_INTERVAL)) {
+            this._inferenceGood.delete(key);
+            return failure(code);
+        }
+        return {...previous, stale: true, last_error: code};
+    }
+
+    _inferenceMetrics(widget, base, key, secret) {
+        const request = inferenceMetricsRequest(base, secret);
+        const data = this._get(key, widget, async () => {
+            const [status, body] = await this._fetch(request.url, {
+                method: request.method, headers: request.headers, body: request.body,
+                allowedHosts: [sources.hostOf(base)],
+            });
+            if (status === BLOCKED)
+                return this._staleMetrics(key, 'blocked');
+            if (status === null)
+                return this._staleMetrics(key, 'unreachable');
+            // llama-server without --metrics answers 501.
+            if (status === 404 || status === 501)
+                return this._staleMetrics(key, 'not-enabled');
+            if (!ok(status))
+                return this._staleMetrics(key, statusError(status).error);
+            const parsed = parseInferenceMetrics(body);
+            if (parsed === null)
+                return this._staleMetrics(key, 'unrecognized');
+            const at = now();
+            const sample = {...parsed, at};
+            const rates = metricRates(this._inferenceSample.get(key) ?? null, sample);
+            this._remember(this._inferenceSample, key, sample);
+            if (typeof parsed.running === 'number')
+                this._series.push(`${key}:active`, parsed.running, at);
+            if (typeof rates.generation_tps === 'number')
+                this._series.push(`${key}:tokens`, rates.generation_tps, at);
+            const result = {...parsed, rates, updated_at: at, stale: false};
+            this._remember(this._inferenceGood, key, result);
+            return result;
+        }, METRICS_MIN_INTERVAL);
+        const history = {
+            active: this._series.get(`${key}:active`),
+            tokens: this._series.get(`${key}:tokens`),
+        };
+        if (data === null)
+            return offline() ? {...this._staleMetrics(key, 'offline'), history} : {loading: true, history};
+        // A cached scrape from before an outage is not shown as current
+        // while the first scrape after recovery is in flight.
+        const outage = this._inferenceOutage.get(key);
+        if (typeof outage === 'number') {
+            if (!(typeof data.updated_at === 'number' && data.updated_at >= outage))
+                return {loading: true, history};
+            this._inferenceOutage.delete(key);
+        }
+        return {...data, history};
+    }
+
+    _inferenceLitellm(widget, options) {
+        const configured = String(options.litellm_url ?? '');
+        const base = inferenceBase(configured);
+        if (!base)
+            return configured.trim() ? {invalid: true} : null;
+        const key = `inference:litellm:${widget.id}:${fingerprint(base)}`;
+        const allowedHosts = [sources.hostOf(base)];
+        const data = this._get(key, widget, async () => {
+            let request = litellmRequest(base);
+            let [status, body] = await this._fetch(request.url, {
+                method: request.method, headers: request.headers, body: request.body, allowedHosts,
+            });
+            if (status === BLOCKED)
+                return failure('blocked');
+            let parsed = parseLitellm(status, body);
+            // Older proxies have no readiness probe; fall back to liveness.
+            if (parsed.error === 'not-found') {
+                request = litellmRequest(base, '/health/liveliness');
+                [status, body] = await this._fetch(request.url, {
+                    method: request.method, headers: request.headers, body: request.body,
+                    allowedHosts,
+                });
+                if (status === BLOCKED)
+                    return failure('blocked');
+                parsed = parseLitellm(status, body, '/health/liveliness');
+            }
+            return {...parsed, updated_at: now()};
+        }, LITELLM_MIN_INTERVAL);
+        if (data === null)
+            return offline() ? failure('offline') : {loading: true};
+        return data;
+    }
+
+    _inference(widget, options) {
+        const base = inferenceBase(options.url);
+        if (!base)
+            return null;
+        const configured = backendChoice(options.backend);
+        const secret = this._secret(widget.id, 'token', options.url) ?? '';
+        const key = `inference:${widget.id}:${fingerprint(`${configured}|${base}`)}:${fingerprint(secret)}`;
+        let health;
+        if (backendIsLitellm(options)) {
+            // The backend field holds the LiteLLM address: never probe it.
+            health = {error: 'is-litellm', reason: 'configured', updated_at: now()};
+        } else {
+            health = this._inferenceHealth(widget, base, key, secret);
+            if (health === null)
+                health = offline() ? failure('offline') : {loading: true};
+        }
+        // Metrics are read only while the backend answers /health; a cold or
+        // restarting backend has none, and its old counters must not turn
+        // into a rate spanning the outage.
+        let metrics = null;
+        if (health.state === 'ready') {
+            metrics = this._inferenceMetrics(widget, base, `${key}:metrics`, secret);
+        } else if (!health.loading) {
+            const metricsKey = `${key}:metrics`;
+            this._inferenceSample.delete(metricsKey);
+            this._inferenceGood.delete(metricsKey);
+            // Sparklines restart after an outage instead of spanning it, and
+            // the cached pre-outage scrape is retired (see _inferenceMetrics).
+            this._series.delete(`${metricsKey}:active`);
+            this._series.delete(`${metricsKey}:tokens`);
+            if (!this._inferenceOutage.has(metricsKey)) {
+                this._remember(this._inferenceOutage, metricsKey, now());
+                this._throttle.expire(metricsKey);
+            }
+        }
+        const litellm = this._inferenceLitellm(widget, options);
+        const {checks, prometheus} = this._hostChecks(widget, options);
+        const stale = Boolean(metrics?.stale) || checks.some(check => check?.stale);
+        return {health, metrics, litellm, checks, prometheus, updated_at: now(), stale};
     }
 
     // -- Local files and settings ------------------------------------------------

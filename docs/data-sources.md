@@ -44,6 +44,7 @@ the online and account widgets below is read on this computer.
 | Jellyfin / Emby | Your server's `/Sessions` API | Your Jellyfin/Emby API key, to the configured server only, in the `X-Emby-Token` header |
 | Prometheus | Your Prometheus `/api/v1/query` (one instant query per check) and `/api/v1/alerts`; optionally your Grafana `/api/health` and alert API | Your PromQL queries, to your Prometheus only. An optional Grafana API token, to your Grafana only, in the `Authorization` header |
 | Plex Server Load | The same Plex `/status/sessions` or Tautulli activity API as the Plex card; optionally your Prometheus `/api/v1/query` for host checks | Your Plex token or Tautulli API key, to the configured server only (as for the Plex card). Optional PromQL host checks, to your Prometheus only |
+| AI Inference | Your vLLM or llama-server `/health`, `/v1/models`, and `/metrics`; optionally LiteLLM's public `/health/readiness` (or `/health/liveliness`) and your Prometheus `/api/v1/query` | An optional backend API key, to the configured backend only, in the `Authorization` header (only for `/v1/models` and `/metrics`). No prompts or completions are ever sent. Optional PromQL checks, to your Prometheus only |
 | Tasks | The todo.txt file you choose | No |
 | Backup Status | Déjà Dup's settings, or a stamp file's change time | No |
 | Focus Timer | Kept by the desktop in `$XDG_RUNTIME_DIR/widgetry/pomodoro.json` (gone at logout) so Settings can show it | No |
@@ -466,6 +467,121 @@ a live server**; check each query in the Prometheus graph page first.
   against a live Plex, Tautulli, Prometheus, or Grafana from this environment.
   The Asana task stays open until the checklist in
   [manual-tests.md](manual-tests.md) has been run.
+
+### AI inference server status
+
+The AI Inference card watches one self-hosted LLM backend (vLLM or
+llama.cpp's llama-server), optionally the LiteLLM proxy in front of it, and
+optionally GPU/host checks from Prometheus. It reads status endpoints only:
+it never sends a prompt, completion, or embedding request to make the card
+look alive.
+
+- **Backend and detection.** One backend address is probed (default
+  `http://127.0.0.1:8000`). In the reference deployment vLLM and llama-server
+  share port 8000 and only one runs at a time, so the card reports the one it
+  finds there; it never assumes both. With Backend set to **Detect
+  automatically**, the backend is recognised from `/v1/models` (`owned_by`
+  `vllm` or `llamacpp`), then from `/health` (vLLM answers an empty 200,
+  llama-server `{"status":"ok"}`), then from the `vllm:`/`llamacpp:` metric
+  prefix. Choosing vLLM or llama-server explicitly fixes the label and the
+  startup hint; if the detected backend differs, the row says "found …".
+- **Never LiteLLM as a backend.** LiteLLM's `/health` sends a real request
+  to every model, so the card never probes a LiteLLM address as a backend. A
+  backend address on the same origin (scheme, host, port) as the LiteLLM
+  address is refused with "This is LiteLLM" and no request. Before the first
+  `/health` on any backend address, and again after every failure, the card
+  sends one `GET /health/liveliness` (no key). vLLM answers that path 404 and
+  llama-server 404/401/503; a LiteLLM "I'm alive!" answer means `/health` is
+  never called on that address and the card shows "This is LiteLLM"
+  (rechecked with the same safe probe at most every 10 minutes). If the probe
+  gets no answer at all, `/health` is not sent that round either.
+- **Health and model.** `/health` decides Ready. The model name (and vLLM's
+  `max_model_len`, shown as e.g. `655K ctx`) comes from `/v1/models`, read
+  after every restart and at most every 5 minutes while the backend stays up.
+  vLLM started with `--api-key` requires that key for `/v1/models`; without
+  it the backend still shows Ready, with "Model list needs the API key".
+- **Slow starts.** vLLM can take 15–20 minutes to load a large model and does
+  not answer at all meanwhile; llama-server answers 503 "Loading model". A
+  backend that is not answering is shown as **Starting** (amber, with how long
+  it has been and a backend-specific hint) for the **startup grace** (default
+  25 minutes, 1–120), counted from the first failed check the card saw, and
+  only then as **Down** (or **Stalled** if it is still explicitly loading).
+  The outage start is not reset by each failed poll, so the card changes
+  state at most once per outage instead of flapping. A backend that was ready
+  and misses a poll or two keeps showing Ready, marked stale, for about a
+  minute. A backend that drops three or more times within 10 minutes is
+  shown as **Restarting** (red) instead of alternating Ready/stale, until it
+  has been stable for 10 minutes. This card sends no desktop notifications. Wrong addresses (404),
+  refused sign-in, and cross-host redirects are shown at once, not as
+  Starting.
+- **Metrics, only when real.** While the backend is ready, `/metrics` is read
+  (at most every 15 seconds). Rows appear only for series the backend
+  actually reports:
+  - **Requests:** running and waiting requests (vLLM
+    `vllm:num_requests_running`/`_waiting`; llama-server
+    `llamacpp:requests_processing`/`_deferred`), plus finished requests per
+    minute from `vllm:request_success_total` (vLLM only).
+  - **Latency:** mean end-to-end latency and time to first token from vLLM's
+    `vllm:e2e_request_latency_seconds` and `vllm:time_to_first_token_seconds`
+    histograms, over the last poll window when requests finished in it,
+    otherwise the average since the backend started (labelled so).
+    llama-server reports neither, so it has no Latency row.
+  - **Tokens:** generated and prompt tokens per second from the token
+    counters between two scrapes (the first scrape shows "Waiting for a
+    second sample"; a counter reset after a restart skips one window), plus
+    llama-server's own average `llamacpp:predicted_tokens_seconds`.
+  - **KV cache:** `vllm:kv_cache_usage_perc` (or the older
+    `vllm:gpu_cache_usage_perc`) or `llamacpp:kv_cache_usage_ratio`. This is
+    the share of the KV cache in use, **not** total VRAM.
+  Active requests and tokens per second keep a short in-memory sparkline (at
+  most 40 samples), cleared on disable and restarted after every outage (a
+  scrape from before an outage is never shown as current, and no rate spans
+  one). With several engines (data parallel), KV cache shows the fullest
+  engine. If `/metrics` is missing
+  (llama-server without `--metrics` answers 501) the card stays health-only
+  with a "Metrics: Not available" row whose hint fits the backend;
+  llama-server started with `--api-key`
+  needs the key for `/metrics` too.
+- **GPU and VRAM.** Neither backend exposes GPU utilization or total VRAM, so
+  the card does not invent them. To add them, enter a Prometheus address and
+  checks in the same JSON-line format as the Prometheus card, for whatever GPU
+  exporter you run. Each check has its own cache key, stale cap, and history,
+  exactly as on the Plex Server Load card.
+- **LiteLLM.** With a LiteLLM address, the card reads the public
+  `/health/readiness` (falling back to `/health/liveliness` on older proxies)
+  and shows OK with the proxy version, Unhealthy with its reason, or the
+  failure. It needs no key. LiteLLM's `/health` endpoint is **never** called,
+  because it sends a real request to every configured model. A LiteLLM
+  failure keeps the headline from turning green and adds "LiteLLM …" to it,
+  but never hides the backend rows, and a backend failure never hides the
+  LiteLLM row.
+- **Clicks.** The card opens Open WebUI if its address is set, otherwise the
+  Grafana dashboard, otherwise LiteLLM's docs page (the proxy root). Backend
+  and metric rows open the Grafana dashboard (or Open WebUI); the LiteLLM row
+  opens LiteLLM's docs page.
+- **Network rules.** The optional API key is stored per card, bound to the
+  backend address, sent only in the `Authorization` header and only to
+  `/v1/models` and `/metrics` on that host, never to `/health`, LiteLLM, or
+  Prometheus. Cache keys contain only a fingerprint of it. Every request is
+  pinned to its configured host (no cross-host or HTTPS-to-HTTP redirects),
+  HTTP is used only for an `http://` address you entered, and HTTPS
+  certificates are always verified. Addresses with a user name, password,
+  query, or `#` part are refused and never contacted.
+
+#### The ai-deployment layout
+
+For the reference Nomad deployment (`ai-deployment` repo): backend
+`http://<gpu-node>:8000` (vLLM, or llama-server as the fallback, never both),
+LiteLLM `http://<proxy-node>:4000`, Open WebUI `http://<gpu-node>:3000`.
+Both backends there run with `--api-key no-key-required`; enter that value as
+the backend API key so the model list and llama-server's metrics are readable.
+llama-server there runs with `--metrics`; vLLM always serves `/metrics`.
+
+- **Live validation is still required.** Both backends' health, model-list,
+  and metrics shapes, the startup and outage states, and the LiteLLM failure
+  states are fixture-tested, but the card has not been run against the live
+  ai-deployment services from this environment. The Asana task stays open
+  until the checklist in [manual-tests.md](manual-tests.md) has been run.
 
 ### Local countdowns and collection schedules
 

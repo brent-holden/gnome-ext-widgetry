@@ -266,8 +266,9 @@ function hostMessageRow(value, detail, link, state, tone) {
     return {label: 'Host', value, detail, link, state, tone, history: []};
 }
 
-// The optional Prometheus half: nothing when unconfigured.
-function hostRows(options, data, nowSeconds) {
+// The optional Prometheus half: nothing when unconfigured. Also used by the
+// AI inference card for its optional GPU/host checks.
+export function hostRows(options, data, nowSeconds) {
     const entered = typeof options?.prometheus_url === 'string' &&
         options.prometheus_url.trim() !== '';
     const base = prometheusBase(options?.prometheus_url);
