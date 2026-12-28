@@ -5,11 +5,13 @@
   "config.json",
   "extra-config.json",
   "legacy-coverage.json",
-  "coverage-environment.json"
+  "coverage-environment.json",
+  "coverage-media.json"
  ],
  "generated": [
   "legacy-coverage.json",
-  "coverage-environment.json"
+  "coverage-environment.json",
+  "coverage-media.json"
  ],
  "configs": {
   "config.json": [
@@ -96,6 +98,9 @@
    "note",
    "note",
    "note"
+  ],
+  "coverage-media.json": [
+   "plex"
   ]
  },
  "layouts": {
@@ -276,6 +281,10 @@
    "list"
   ],
   "domains": [
+   "big",
+   "list"
+  ],
+  "plex": [
    "big",
    "list"
   ]

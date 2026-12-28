@@ -1,0 +1,30 @@
+{
+ "schema_version": 1,
+ "appearance": {
+  "theme": "dark",
+  "accent": "teal",
+  "scale": 0.75,
+  "opacity": 0.9,
+  "blur": true
+ },
+ "widgets": [
+  {
+   "id": "cov-plex",
+   "type": "plex",
+   "title": "Plex",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 16,
+   "y": 16,
+   "width": 250,
+   "refresh": 10,
+   "enabled": true,
+   "options": {
+    "media_provider": "plex",
+    "url": "http://127.0.0.1:32400",
+    "show_users": true,
+    "show_art": true
+   }
+  }
+ ]
+}

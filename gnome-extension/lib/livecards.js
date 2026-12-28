@@ -8,6 +8,7 @@ import {moonPhase, sunTimes} from './astro.js';
 import {countdownModel} from './countdown.js';
 import {domainsModel} from './domains.js';
 import {pluginModel} from './plugins.js';
+import {sessionsModel} from './sessions.js';
 import {roundHalfEven, formatBytes, formatFixed} from './stats.js';
 import {
     NOAA_LOOKUP_URL, formatTideHeight, formatTideTime, nextTides, stationPageUrl,
@@ -23,7 +24,7 @@ export const LIVE_TYPES = new Set([
     'stocks', 'rss', 'server_status', 'air_quality', 'sports', 'iss', 'stargazing',
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole', 'syncthing', 'email',
     'packages', 'tasks', 'backup', 'pomodoro', 'clipboard', 'photo', 'plugin',
-    'radar', 'alerts', 'tides', 'countdown', 'trash', 'domains',
+    'radar', 'alerts', 'tides', 'countdown', 'trash', 'domains', 'plex',
 ]);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MINUS = '−';
@@ -1044,5 +1045,9 @@ const BUILDERS = {
 
     domains(options, now, data, _clockFormat) {
         return domainsModel(options, data, now);
+    },
+
+    plex(options, now, data, _clockFormat) {
+        return sessionsModel(options, data, now);
     },
 };

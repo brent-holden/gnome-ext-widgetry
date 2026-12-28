@@ -92,7 +92,7 @@ export function cardModel(widget, snapshot, history, now, data, clockFormat) {
         model = BUILDERS[widget.type](widget.options, snapshot, history, now, data, clockFormat);
     if (REFRESHABLE.has(widget.type))
         model.refreshable = true;
-    if (isStale(widget, data, now))
+    if (isStale(widget, data, now) || data?.stale === true)
         model.stale = true;
     return model;
 }
@@ -398,7 +398,7 @@ export function mediaActionRects(width) {
 }
 
 function rowHeight(row) {
-    let height = row.detail ? 36 : 22;
+    let height = row.poster ? 52 : row.detail ? 36 : 22;
     if (row.fraction !== null && row.fraction !== undefined)
         height += 9;
     return height;
@@ -693,15 +693,37 @@ const DRAWERS = {
                 drawArrow(cr, x + 6, y + 10, 12, row.arrow, [...colors.accent, 1]);
                 x += 18;
             }
+            if (row.poster) {
+                cr.save();
+                rounded(cr, x, y, 44, 44, 8);
+                cr.clip();
+                if (row.artSurface) {
+                    const scale = Math.max(
+                        44 / row.artSurface.getWidth(), 44 / row.artSurface.getHeight());
+                    cr.translate(
+                        x + (44 - row.artSurface.getWidth() * scale) / 2,
+                        y + (44 - row.artSurface.getHeight() * scale) / 2);
+                    cr.scale(scale, scale);
+                    cr.setSourceSurface(row.artSurface, 0, 0);
+                    cr.paint();
+                } else {
+                    cr.setSourceRGBA(...colors.accent, 0.18);
+                    cr.paint();
+                }
+                cr.restore();
+            }
+            const textX = x + (row.poster ? 56 : 0);
             const value = makeLayout(cr, row.value || '', 14.5, 600, {tabular: true});
             const valueWidth = logicalExtent(value).width;
             show(cr, value, PAD + inner - valueWidth, y, TONES[row.tone] ?? fg, shadow);
-            show(cr, ellipsized(cr, row.label, 14.5, 600, Math.max(20, inner - valueWidth - 10 - (x - PAD))),
-                x, y, fg, shadow);
-            let height = 22;
+            show(cr, ellipsized(cr, row.label, 14.5, 600,
+                Math.max(20, inner - valueWidth - 10 - (textX - PAD))), textX, y, fg, shadow);
+            let height = row.poster ? 52 : 22;
             if (row.detail) {
-                show(cr, ellipsized(cr, row.detail, 12, 500, inner - (x - PAD)), x, y + 19, dim, shadow);
-                height = 36;
+                show(cr, ellipsized(cr, row.detail, 12, 500, inner - (textX - PAD)),
+                    textX, y + 19, dim, shadow);
+                if (!row.poster)
+                    height = 36;
             }
             if (row.fraction !== null && row.fraction !== undefined) {
                 bar(cr, PAD, y + height + 1, inner, row.fraction,

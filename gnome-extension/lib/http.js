@@ -23,6 +23,45 @@ const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 // A policy refusal, distinct from a null (unreachable) status.
 export const BLOCKED = Symbol('blocked');
 
+export const REDACTED = 'REDACTED';
+
+// Removes credentials from a diagnostic string. Providers that require a
+// secret in the query/body (Tautulli, some SABnzbd versions) may put it on the
+// wire, but nothing logged, stored, or shown may contain it. Both the literal
+// and URL-encoded forms are replaced, and common credential parameters are
+// masked even when the caller does not know the secret value.
+export function redactText(value, secrets = []) {
+    let text = String(value ?? '');
+    const list = Array.isArray(secrets) ? secrets : [secrets];
+    for (const secret of list) {
+        if (typeof secret !== 'string' || !secret)
+            continue;
+        const forms = new Set([
+            secret,
+            encodeURIComponent(secret),
+            encodeURIComponent(secret).replace(/%20/g, '+'),
+        ]);
+        for (const form of forms) {
+            if (form)
+                text = text.split(form).join(REDACTED);
+        }
+    }
+    return text
+        .replace(/(^|[?&])((?:apikey|api_key|x-plex-token|token|auth|password)=)[^&#]*/gi,
+            `$1$2${REDACTED}`)
+        .replace(/("(?:apikey|api_key|x-plex-token|token|auth|password)"\s*:\s*")[^"]*/gi,
+            `$1${REDACTED}`)
+        .replace(/((?:x-plex-token|authorization)\s*:\s*)[^\r\n]+/gi, `$1${REDACTED}`);
+}
+
+export function redactUrl(url, secrets = []) {
+    return redactText(url, secrets);
+}
+
+export function redactBody(body, secrets = []) {
+    return redactText(body, secrets);
+}
+
 export function offline() {
     return Boolean(GLib.getenv('WIDGETRY_WEATHER_OFFLINE') || GLib.getenv('WIDGETRY_NO_HOST_ACCESS'));
 }

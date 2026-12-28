@@ -1,0 +1,38 @@
+{
+  "MediaContainer": {
+    "size": 1,
+    "Metadata": [
+      {
+        "type": "movie",
+        "title": "Big Buck Bunny",
+        "year": 2008,
+        "duration": 596000,
+        "viewOffset": 300000,
+        "thumb": "/library/metadata/104/thumb/1700000005",
+        "User": {"title": "alice"},
+        "Player": {
+          "title": "Hotel TV",
+          "state": "playing",
+          "product": "Plex for Android (TV)",
+          "platform": "Android"
+        },
+        "Session": {"id": "plex-session-transcode-1"},
+        "Media": [
+          {
+            "container": "mkv",
+            "videoCodec": "hevc",
+            "audioCodec": "truehd",
+            "Part": [{"decision": "transcode"}]
+          }
+        ],
+        "TranscodeSession": {
+          "videoDecision": "transcode",
+          "audioDecision": "transcode",
+          "transcodeDecision": "transcode",
+          "progress": 42,
+          "speed": 1.4
+        }
+      }
+    ]
+  }
+}

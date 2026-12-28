@@ -115,6 +115,7 @@ export class Desktop {
             onDomains: (widget, entries) => this._observeDomains(widget, entries),
         });
         this._art = new ArtLoader(() => this._refreshType('now_playing'));
+        this._posterArt = new ArtLoader(() => this._refreshType('plex'), {size: 96, maxCached: 64});
         this._photoArt = new ArtLoader(() => {
             this._refreshType('photo');
             this._refreshType('radar');
@@ -141,7 +142,8 @@ export class Desktop {
             online: this._online, weather: this._weather, calendar: this._calendar,
             art: path => this._art.surface(path), clockFormat: () => this._clockFormat(), timer,
             timers: this._timers, clipboard: this._clipboard, photos: this._photos,
-            photoArt: path => this._photoArt.surface(path), trash: this._trashCalendar,
+            photoArt: path => this._photoArt.surface(path),
+            posterArt: path => this._posterArt.surface(path), trash: this._trashCalendar,
             onUpdate: entry => this._entryUpdated(entry),
         });
         this._paused = false;
@@ -307,6 +309,8 @@ export class Desktop {
         this._notifier = null;
         this._art.destroy();
         this._art = null;
+        this._posterArt.destroy();
+        this._posterArt = null;
         this._photoArt.destroy();
         this._photoArt = null;
         this._photos.destroy();

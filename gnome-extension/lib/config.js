@@ -161,6 +161,16 @@ export const WIDGET_DEFAULTS = {
             domains: [], warn_days: 30, tls_warn_days: 14, notify: false,
         },
     },
+    plex: {
+        title: 'Plex',
+        // The fetcher clamps the effective poll to 5-60 seconds; the default
+        // is live without being a per-frame request.
+        refresh: 10,
+        options: {
+            media_provider: 'plex', url: 'http://127.0.0.1:32400',
+            show_users: true, show_art: true,
+        },
+    },
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -252,7 +262,7 @@ export const WIDGET_TYPES = [
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole',
     'syncthing', 'email', 'packages', 'tasks', 'backup', 'pomodoro',
     'clipboard', 'photo', 'plugin', 'radar', 'alerts', 'tides',
-    'countdown', 'trash', 'domains',
+    'countdown', 'trash', 'domains', 'plex',
 ];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
 export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
@@ -367,8 +377,8 @@ function normalizeWidget(raw) {
                 (options[key] === '' || pattern.test(options[key]))))
             options[key] = defaults.options[key];
     }
-    for (const key of ['index', 'league', 'provider', 'units_fallback', 'weather_provider',
-        'notify_severity', 'tide_units', 'datum', 'notify_when']) {
+    for (const key of ['index', 'league', 'provider', 'media_provider', 'units_fallback',
+        'weather_provider', 'notify_severity', 'tide_units', 'datum', 'notify_when']) {
         if (key in options && !OPTION_CHOICES[key].includes(options[key]))
             options[key] = defaults.options[key];
     }
@@ -530,6 +540,7 @@ const OPTION_CHOICES = {
     index: ['us', 'european'],
     league: ['nfl', 'ncaaf', 'nba', 'wnba', 'ncaab', 'mlb', 'nhl', 'mls', 'epl'],
     provider: ['mbta', 'tfl', 'transitous'],
+    media_provider: ['plex', 'tautulli'],
     area: ['local', 'regional', 'wide'],
     basemap: ['dark', 'light'],
 };
@@ -537,7 +548,7 @@ const BOOLEAN_OPTIONS = [
     'show_date', 'show_seconds', 'show_bar', 'show_os', 'show_host', 'show_forecast',
     'show_graph', 'show_art', 'show_month', 'group', 'show_moon', 'include_system',
     'show_hourly', 'system', 'flatpak', 'show_pollen', 'participating', 'show_done',
-    'notify', 'shuffle', 'show_caption', 'show_peak', 'show_curve',
+    'notify', 'shuffle', 'show_caption', 'show_peak', 'show_curve', 'show_users',
 ];
 const INTEGER_OPTIONS = {
     count: [1, 10], days: [1, 31], max_events: [1, 8], hours: [3, 12],

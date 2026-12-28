@@ -1,0 +1,48 @@
+{
+  "MediaContainer": {
+    "size": 3,
+    "Metadata": [
+      {
+        "type": "movie",
+        "title": "Sintel",
+        "year": 2010,
+        "duration": 888000,
+        "viewOffset": 111000,
+        "thumb": "/library/metadata/101/thumb/1700000000",
+        "User": {"title": "alice"},
+        "Player": {"title": "Living Room", "state": "playing"},
+        "Session": {"id": "plex-session-multi-1"},
+        "Media": [{"Part": [{"decision": "directplay"}]}]
+      },
+      {
+        "type": "episode",
+        "title": "The Middle",
+        "grandparentTitle": "Example Show",
+        "parentIndex": 1,
+        "index": 3,
+        "duration": 2700000,
+        "viewOffset": 1350000,
+        "thumb": "/library/metadata/203/thumb/1700000003",
+        "User": {"title": "bob"},
+        "Player": {"title": "Bedroom", "state": "paused"},
+        "Session": {"id": "plex-session-multi-2"},
+        "Media": [{"Part": [{"decision": "directstream"}]}]
+      },
+      {
+        "type": "track",
+        "title": "Intro",
+        "grandparentTitle": "The Example Band",
+        "parentTitle": "Example Album",
+        "parentIndex": 1,
+        "index": 1,
+        "duration": 120000,
+        "viewOffset": 30000,
+        "thumb": "/library/metadata/304/thumb/1700000004",
+        "User": {"title": "carol"},
+        "Player": {"title": "Kitchen", "state": "playing"},
+        "Session": {"id": "plex-session-multi-3"},
+        "Media": [{"Part": [{"decision": "directplay"}]}]
+      }
+    ]
+  }
+}

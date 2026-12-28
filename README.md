@@ -87,7 +87,7 @@ mockup.
 
 ## What it can show
 
-Fifty-three widgets, plus community plugins:
+Fifty-four widgets, plus community plugins:
 
 ![Eleven more widgets on GNOME Shell 51](docs/more-widgets-dark.jpg)
 
@@ -187,6 +187,9 @@ Fifty-three widgets, plus community plugins:
 - Pi-hole: whether blocking is on, and today's queries and blocks (Pi-hole 6)
 - Syncthing: sync progress for each folder and how many devices are
   connected
+- Plex: who is watching on your Plex Media Server or Tautulli, with movie,
+  episode, and music labels, user/player, play/pause, progress, and direct
+  play, direct stream, or transcode; optional poster art and user-name hiding
 
 Tokens and passwords for these are entered in Settings and stored in
 `~/.local/state/widgetry/credentials.json` (readable only by you), never in
@@ -356,6 +359,7 @@ the online and account widgets below is read on this computer.
 | Home Assistant | Your Home Assistant's REST API | Your token, to your Home Assistant only |
 | Pi-hole | Your Pi-hole's API | Your app password, to your Pi-hole only |
 | Syncthing | Syncthing's REST API (the key is read from Syncthing's settings on this computer) | Nothing, for this computer; the API key for another device |
+| Plex | Your Plex Media Server `/status/sessions`, or Tautulli's activity API | Your Plex token or Tautulli API key, to the configured server only. Plex uses the `X-Plex-Token` header; Tautulli requires `apikey` in the API query, which is redacted from diagnostics |
 | Tasks | The todo.txt file you choose | No |
 | Backup Status | Déjà Dup's settings, or a stamp file's change time | No |
 | Focus Timer | Kept by the desktop in `$XDG_RUNTIME_DIR/widgetry/pomodoro.json` (gone at logout) so Settings can show it | No |
@@ -507,6 +511,51 @@ configured `host:port`.
   registration/certificate notifies once per threshold; the shared
   notification state contains only opaque hashes and timestamps, never domain
   details.
+
+### Plex Now Playing
+
+The Plex card shows active sessions from your own Plex Media Server or from
+Tautulli. It is read-only: it never controls playback.
+
+- **Source and sign-in.** Choose Plex or Tautulli and enter the server address.
+  Plex uses `/status/sessions` and sends the token in the `X-Plex-Token`
+  header; use a Plex account that can see the server's activity (normally the
+  server owner/admin). Tautulli uses `cmd=activity` with the API key from
+  Tautulli's Settings → Web Interface → API. The secret is stored in
+  `~/.local/state/widgetry/credentials.json` (mode 0600), bound to the chosen
+  source and exact server address, never in `config.json`, logs, cache names,
+  or card data. Changing the source or address withholds the old secret rather
+  than sending it to a different service. Tautulli requires `apikey` in the
+  request query: it is on the wire, but diagnostics redact it and the cache
+  identity contains only a fingerprint.
+- **What it shows.** The session count and one row per session: movie title
+  and year, `Series · SxxEyy · Episode`, or `Artist · Track · Album`; the
+  user and player; Playing/Paused/Buffering; progress; and Direct play,
+  Direct stream, or Transcode. "Nobody is watching" is distinct from an
+  unreachable server, a rejected token/API key, and stale data. Turn off
+  **Show user names** to keep names out of the card and its model.
+- **Refresh and failures.** The refresh interval is clamped to 5-60 seconds
+  (default 10 s) so a hand-edited config cannot turn it into a per-frame
+  request. A title click refreshes immediately. A transient poll failure
+  (unreachable server, offline, rate limit, or an unreadable reply) keeps the
+  last good session list and marks it stale; the next successful poll replaces
+  it. A rejected token/API key, a missing credential, or a blocked redirect is
+  shown immediately instead. Data older than the normal stale window (three
+  refresh intervals, at least 15 minutes) is marked out of date.
+- **Posters and clicks.** Optional poster art is fetched from the configured
+  server and cached in the private `$XDG_CACHE_HOME/widgetry/posters`
+  directory. Plex is asked for a small 96 px transcode instead of the original
+  artwork. Downloads that reach the HTTP layer's 2 MiB cap are rejected rather
+  than cached as a truncated image. Filenames are SHA-256 hashes of provider,
+  server, and thumbnail path, so no token appears in a path; the cache is
+  bounded to 40 files and 32 MiB, and missing/pruned files are fetched again.
+  Clicking the card or a session opens Plex Web's Activity view, or Tautulli's
+  Home/Activity page, in your browser.
+- **Live validation is still required.** The parsers and states are
+  fixture-tested, but the release has not been exercised against a live Plex
+  or Tautulli server from this environment. Validate your server URL,
+  token/API-key permissions, session labels, posters, and click targets before
+  relying on it; the Asana task stays open for that checklist.
 
 ### Local countdowns and collection schedules
 

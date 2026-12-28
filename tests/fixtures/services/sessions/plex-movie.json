@@ -1,0 +1,32 @@
+{
+  "MediaContainer": {
+    "size": 1,
+    "Metadata": [
+      {
+        "type": "movie",
+        "title": "Sintel",
+        "year": 2010,
+        "duration": 888000,
+        "viewOffset": 222000,
+        "thumb": "/library/metadata/101/thumb/1700000000",
+        "art": "/library/metadata/101/art/1700000000",
+        "User": {"title": "alice"},
+        "Player": {
+          "title": "Living Room",
+          "state": "playing",
+          "product": "Plex for Samsung",
+          "platform": "Samsung"
+        },
+        "Session": {"id": "plex-session-movie-1"},
+        "Media": [
+          {
+            "container": "mkv",
+            "videoCodec": "h264",
+            "audioCodec": "aac",
+            "Part": [{"decision": "directplay", "file": "/movies/Sintel.mkv"}]
+          }
+        ]
+      }
+    ]
+  }
+}

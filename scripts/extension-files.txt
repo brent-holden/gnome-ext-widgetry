@@ -33,6 +33,7 @@ lib/providers.js
 lib/records.js
 lib/render.js
 lib/scene.js
+lib/sessions.js
 lib/sources.js
 lib/stats.js
 lib/store.js
