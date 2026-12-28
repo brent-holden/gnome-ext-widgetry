@@ -733,7 +733,8 @@ export function stackPlacements(entries, areaFor, scale, gap = 12, leaders = nul
 // timer(name, body) wraps work for WIDGETRY_DEBUG_TIMING.
 export class Scene {
     constructor({stats, disks = null, gpu = null, providers = null, online = null, weather = null, calendar = null,
-        art = null, timers = null, clipboard = null, photos = null, photoArt = null, trash = null,
+        art = null, timers = null, clipboard = null, photos = null, photoArt = null,
+        posterArt = null, trash = null,
         clockFormat = () => '24h', onUpdate = () => {}, timer = (_name, body) => body(),
         budgetUs = TICK_BUDGET_US, monotonicMs = () => GLib.get_monotonic_time() / 1000,
         onError = message => console.error(message), previewCalendar = false}) {
@@ -749,6 +750,7 @@ export class Scene {
         this._clipboard = clipboard;
         this._photos = photos;
         this._photoArt = photoArt;
+        this._posterArt = posterArt;
         this._trash = trash;
         this._clockFormat = clockFormat;
         this._onUpdate = onUpdate;
@@ -1036,6 +1038,12 @@ export class Scene {
         }
         try {
             const model = viewModel(widget, stats, historyForBuild, extras);
+            if (!preview && widget.type === 'plex' && this._posterArt) {
+                for (const row of model.rows ?? []) {
+                    if (row.artPath)
+                        row.artSurface = this._posterArt(row.artPath);
+                }
+            }
             if (widget.type === 'calendar' && extras.data === null && this._calendar?.missingHint)
                 model.empty = this._calendar.missingHint;
             const font = fontFor(widget);
@@ -1045,12 +1053,20 @@ export class Scene {
             const height = measure(model, widget.width, measureFont);
             const signature = this._signature(model);
             const art = model.artSurface;
+            // Nested row art (Plex posters) is excluded from the JSON
+            // signature, so compare the surface identities separately. A
+            // poster that finishes decoding must still trigger a repaint.
+            const rowArt = (model.rows ?? []).map(row => row.artSurface ?? null);
+            const previousRowArt = entry.rowArt ?? [];
+            const sameRowArt = previousRowArt.length === rowArt.length &&
+                rowArt.every((surface, index) => surface === previousRowArt[index]);
             const changed = entry.signature === undefined || entry.signature !== signature ||
-                entry.height !== height || entry.artSurface !== art;
+                entry.height !== height || entry.artSurface !== art || !sameRowArt;
             entry.model = model;
             entry.height = height;
             entry.signature = signature;
             entry.artSurface = art;
+            entry.rowArt = rowArt;
             return changed;
         } catch (error) {
             this._onError(`Widgetry: could not update ${widget.type}: ${error}`);

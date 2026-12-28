@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "family": "sessions",
+  "provider": "Plex Media Server /status/sessions and Tautulli api/v2 activity",
+  "provenance": {
+    "kind": "synthetic",
+    "source": "Plex Media Server /status/sessions (JSON) and Tautulli /api/v2?cmd=activity documented response shapes",
+    "date": "2026-12-27",
+    "notes": "Placeholder titles, users, players, and thumbnail paths. No tokens, API keys, private hostnames, or account ids. Live Plex/Tautulli validation is deferred and is not claimed by these fixtures."
+  },
+  "files": {
+    "plex-movie.json": "One direct-play movie with user, player, progress, and poster path",
+    "plex-episode.json": "One paused direct-stream episode with series, season, and episode labels",
+    "plex-music.json": "One direct-play music track with artist and album labels",
+    "plex-multiple.json": "Three simultaneous sessions: movie, paused episode, and music",
+    "plex-transcode.json": "One movie transcoding through Plex TranscodeSession",
+    "plex-empty.json": "A successful MediaContainer with no Metadata (nobody watching)",
+    "plex-malformed.json": "A MediaContainer whose Metadata is not a list; expected to be an unexpected reply",
+    "tautulli-activity.json": "Three sessions including direct play, direct stream, transcode, and paused state",
+    "tautulli-empty.json": "A successful activity response with no sessions",
+    "tautulli-error.json": "An HTTP-200 Tautulli error response for an invalid apikey",
+    "tautulli-malformed.json": "A success response whose sessions field is not a list"
+  }
+}

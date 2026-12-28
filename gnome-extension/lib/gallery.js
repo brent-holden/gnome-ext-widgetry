@@ -45,7 +45,7 @@ export const LEGACY_CATEGORIES = [
 // an existing id to join a group, or a new unique id/label for a new group.
 export const EXTRA_CATEGORIES = [
     ['time', 'Time & Planning', ['countdown']],
-    ['home', 'Home & Servers', ['trash', 'domains']],
+    ['home', 'Home & Servers', ['trash', 'domains', 'plex']],
     ['outdoors', 'Weather & Sky', ['alerts', 'tides']],
 ];
 
@@ -110,6 +110,7 @@ export const EXTRA_KEYWORDS = {
     countdown: 'date event birthday release trip renewal milestone anniversary reminder days',
     trash: 'garbage recycling collection pickup waste bin schedule holiday ics municipal',
     domains: 'domain domains rdap tls ssl certificate https expiry expiration registrar renewal self-hosted',
+    plex: 'plex tautulli media server streaming sessions now-playing',
 };
 
 export const KEYWORDS = {...LEGACY_KEYWORDS, ...EXTRA_KEYWORDS};

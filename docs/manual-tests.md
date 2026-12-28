@@ -212,6 +212,27 @@ any other extension's settings window first (one prefs window per host).
       notifications, confirm the first sync is silent and a later threshold
       crossing notifies once; confirm notification state contains only opaque
       hashes.
+- [ ] Plex: point the card at a real Plex Media Server with a token that can
+      see activity and verify movie, episode, music, paused, multiple-session,
+      direct-play, direct-stream, and transcode labels; confirm the session
+      count, user/player, progress, and Plex Web Activity click target. Confirm
+      that Plex Web's `#!/activity` route and Tautulli's `/home` route are the
+      right destinations for your versions (the deferred link check). Switch
+      the source to Tautulli with an API key and verify the same labels and the
+      Tautulli Home/Activity link. Confirm the empty state says "Nobody is
+      watching" and is distinct from an unreachable server, a rejected
+      token/API key, and stale data. Stop the server between polls and confirm
+      the last sessions stay visible with the stale marker, then recover; a
+      rejected token must replace them immediately. Switch the source or server
+      address and confirm the old secret is withheld until re-entered. Turn off
+      Show user names and confirm names disappear; toggle poster art and
+      confirm posters appear (Plex should request the 96 px transcode, not the
+      original artwork), are cached under
+      `$XDG_CACHE_HOME/widgetry/posters` with hashed names, and never put the
+      token in a path; delete a cached poster and confirm it is fetched again;
+      set refresh below 5 s and above 60 s and confirm the effective poll stays
+      within bounds. Live Plex/Tautulli validation is deferred until this
+      checklist is run against the real services.
 - [ ] Countdown: add events with a title, date, time, optional yearly repeat,
       URL, and per-event notification; verify days/hours count down and the
       row opens the URL; confirm a one-shot event stays visible through its

@@ -1,0 +1,33 @@
+{
+  "MediaContainer": {
+    "size": 1,
+    "Metadata": [
+      {
+        "type": "track",
+        "title": "Midnight City",
+        "grandparentTitle": "M83",
+        "parentTitle": "Hurry Up, We're Dreaming",
+        "parentIndex": 1,
+        "index": 3,
+        "duration": 243000,
+        "viewOffset": 60000,
+        "thumb": "/library/metadata/303/thumb/1700000002",
+        "User": {"title": "alice"},
+        "Player": {
+          "title": "Phone",
+          "state": "playing",
+          "product": "Plexamp",
+          "platform": "Android"
+        },
+        "Session": {"id": "plex-session-track-1"},
+        "Media": [
+          {
+            "container": "flac",
+            "audioCodec": "flac",
+            "Part": [{"decision": "directplay"}]
+          }
+        ]
+      }
+    ]
+  }
+}

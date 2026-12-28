@@ -1,0 +1,74 @@
+{
+  "response": {
+    "result": "success",
+    "message": null,
+    "data": {
+      "stream_count": "3",
+      "sessions": [
+        {
+          "session_id": "tautulli-session-1",
+          "media_type": "movie",
+          "title": "Sintel",
+          "year": "2010",
+          "user": "alice",
+          "friendly_name": "alice",
+          "player": "Living Room",
+          "product": "Plex for Samsung",
+          "platform": "Samsung",
+          "state": "playing",
+          "duration": "888000",
+          "view_offset": "222000",
+          "progress_percent": "25",
+          "transcode_decision": "direct play",
+          "video_decision": "direct play",
+          "audio_decision": "direct play",
+          "thumb": "/library/metadata/101/thumb/1700000000"
+        },
+        {
+          "session_id": "tautulli-session-2",
+          "media_type": "episode",
+          "title": "The Beginning",
+          "grandparent_title": "Example Show",
+          "parent_title": "Season 1",
+          "parent_media_index": "1",
+          "media_index": "2",
+          "user": "bob",
+          "friendly_name": "bob",
+          "player": "Bedroom",
+          "product": "Plex Web",
+          "platform": "Chrome",
+          "state": "paused",
+          "duration": "2700000",
+          "view_offset": "675000",
+          "progress_percent": "25",
+          "transcode_decision": "direct stream",
+          "video_decision": "copy",
+          "audio_decision": "direct play",
+          "thumb": "/library/metadata/202/thumb/1700000001"
+        },
+        {
+          "session_id": "tautulli-session-3",
+          "media_type": "track",
+          "title": "Midnight City",
+          "grandparent_title": "M83",
+          "parent_title": "Hurry Up, We're Dreaming",
+          "parent_media_index": "1",
+          "media_index": "3",
+          "user": "alice",
+          "friendly_name": "alice",
+          "player": "Phone",
+          "product": "Plexamp",
+          "platform": "Android",
+          "state": "playing",
+          "duration": "243000",
+          "view_offset": "60000",
+          "progress_percent": "25",
+          "transcode_decision": "transcode",
+          "video_decision": "transcode",
+          "audio_decision": "transcode",
+          "thumb": "/library/metadata/303/thumb/1700000002"
+        }
+      ]
+    }
+  }
+}

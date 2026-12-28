@@ -153,6 +153,8 @@ export class Editor {
         this.gpu = registry.own(new GpuReader());
         this.places = registry.own(new PlaceSearch());
         this.art = registry.own(new ArtLoader(() => this.scene?.refreshType('now_playing')));
+        this.posterArt = registry.own(new ArtLoader(
+            () => this.scene?.refreshType('plex'), {size: 96, maxCached: 64}));
         this.photoArt = registry.own(new ArtLoader(() => {
             this.scene?.refreshType('photo');
             this.scene?.refreshType('radar');
@@ -170,6 +172,7 @@ export class Editor {
             online: this.online, weather: this.weather, calendar: this.calendar,
             art: path => this.art.surface(path),
             timers: this.timers, photos: this.photos, photoArt: path => this.photoArt.surface(path),
+            posterArt: path => this.posterArt.surface(path),
             clockFormat: () => this._interface?.get_string('clock-format') ?? '24h',
             onUpdate: () => this._redraw(),
             // The prefs calendar is CalendarCopy, whose data() is a pure

@@ -22,6 +22,11 @@ import {
 import {BLOCKED, offline, soupFetch} from './http.js';
 import {parseDomainRecord, parseRecords} from './records.js';
 import {decodeText} from './io.js';
+import {
+    MAX_POSTER_BYTES, MAX_POSTERS, POSTER_CACHE_FILES,
+    pollInterval, posterCacheKey, posterPath, providerFor, prunePosterCache,
+    serverBase, sessionCacheKey, writePoster,
+} from './sessions.js';
 import {effectiveSettings, loadPlugin, sourceUrl, textData} from './plugins.js';
 import {Providers, Throttle} from './providers.js';
 import * as radar from './radar.js';
@@ -37,7 +42,9 @@ import {openMeteo} from './weatherproviders.js';
 
 // The HTTP helpers live in lib/http.js; re-export them so existing imports
 // (and tests) keep working.
-export {BLOCKED, offline, redirectTarget, soupFetch, soupFetchWithHeaders} from './http.js';
+export {
+    BLOCKED, offline, redirectTarget, redactBody, redactUrl, soupFetch, soupFetchWithHeaders,
+} from './http.js';
 export {Notifier} from './notifier.js';
 
 const MIN_INTERVAL = 60;
@@ -48,6 +55,20 @@ const TIMEOUT = 15;
 
 const now = () => GLib.get_real_time() / 1e6;
 const failure = code => ({error: code, updated_at: now()});
+
+// Asynchronous existence check, so poster lookups never block the Shell.
+function fileExists(path, cancellable = null) {
+    return new Promise(resolve => {
+        Gio.File.new_for_path(path).query_info_async('standard::type',
+            Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_LOW, cancellable, (file, result) => {
+                try {
+                    resolve(file.query_info_finish(result).get_file_type() === Gio.FileType.REGULAR);
+                } catch (_error) {
+                    resolve(false);
+                }
+            });
+    });
+}
 
 // Part of a cache key that changes when a secret does (never the secret itself).
 const fingerprint = secret => (secret
@@ -253,6 +274,11 @@ export class Online {
         this._keySets = new Map(); // widget id -> every cache key it used
         this._pluginRefresh = new Map(); // plugin id -> the manifest's shortest refresh
         this._radarImages = new Map(); // radar cache key -> {time, path} of the newest image
+        this._posterPaths = new Map(); // poster cache key -> local file path (bounded LRU)
+        this._posterPending = new Set(); // poster downloads in flight
+        this._posterRunning = false;
+        this._posterVersion = 0;
+        this._sessionGood = new Map(); // sessions cache key -> last good data
         this._alertPacing = new Map(); // alert cache key -> total interval from response cache headers
         this._alertObservations = new Map(); // widget id -> last observed fetch/settings
         this._domainObservations = new Map(); // widget id -> last observed domain state
@@ -279,6 +305,10 @@ export class Online {
         this._session = null;
         this._alertObservations.clear();
         this._domainObservations.clear();
+        this._posterPaths.clear();
+        this._posterPending.clear();
+        this._posterRunning = false;
+        this._sessionGood.clear();
         this._keySets.clear();
         this._tideStations.clear();
         this._tideRetry.clear();
@@ -1060,6 +1090,245 @@ export class Online {
             }
             return {parcels: results, updated_at: now()};
         }, 1800);
+    }
+
+    // -- Plex / Tautulli now playing -------------------------------------------
+    //
+    // Both providers share one fetch path and model. The effective poll is
+    // clamped to 5-60 seconds regardless of the generic refresh field. The
+    // Tautulli key may be in the request URL, but the cache key uses only
+    // fingerprints and the request is pinned to the configured host.
+    _rememberPoster(key, path) {
+        // Map order is LRU order; re-insert on every hit.
+        this._posterPaths.delete(key);
+        this._posterPaths.set(key, path);
+        this._posterVersion++;
+        while (this._posterPaths.size > POSTER_CACHE_FILES) {
+            const oldest = this._posterPaths.keys().next().value;
+            this._posterPaths.delete(oldest);
+        }
+    }
+
+    // Drops paths whose files were pruned or removed outside Widgetry.
+    _forgetMissingPosters() {
+        let removed = 0;
+        for (const [key, path] of this._posterPaths) {
+            if (!GLib.file_test(path, GLib.FileTest.IS_REGULAR)) {
+                this._posterPaths.delete(key);
+                removed++;
+            }
+        }
+        if (removed)
+            this._posterVersion++;
+        return removed;
+    }
+
+    async _resolvePoster(provider, base, secret, thumb, key) {
+        const existing = this._posterPaths.get(key);
+        if (existing) {
+            if (await fileExists(existing, this._cancellable)) {
+                this._posterPaths.delete(key);
+                this._posterPaths.set(key, existing);
+                return existing;
+            }
+            this._posterPaths.delete(key);
+            this._posterVersion++;
+        }
+        const candidate = posterPath(provider.id, base, thumb);
+        if (await fileExists(candidate, this._cancellable)) {
+            this._rememberPoster(key, candidate);
+            return candidate;
+        }
+        if (this._posterPending.has(key))
+            return null;
+        const request = provider.posterRequest(base, secret, thumb);
+        if (!request)
+            return null;
+        this._posterPending.add(key);
+        try {
+            const [status, body] = await this._fetch(request.url, {
+                headers: request.headers,
+                allowedHosts: [sources.hostOf(base)],
+            });
+            // soupFetch caps replies at 2 MiB and reports the truncated bytes
+            // as a normal 200. A body at the cap may be cut off, so never
+            // cache it under the permanent poster name.
+            if (status === BLOCKED || !ok(status) || !(body?.length > 0) ||
+                    body.length >= MAX_POSTER_BYTES)
+                return null;
+            if (!await writePoster(candidate, body, this._cancellable))
+                return null;
+            this._rememberPoster(key, candidate);
+            return candidate;
+        } catch (error) {
+            if (this._cancellable.is_cancelled())
+                throw error;
+            // A missing poster must never fail the session list.
+            return null;
+        } finally {
+            this._posterPending.delete(key);
+        }
+    }
+
+    // Resolves posters in parallel (bounded by MAX_POSTERS) and returns
+    // sessions with art_path. _plex uses the map on the next rebuild; this
+    // method is also directly testable.
+    async _sessionPosters(provider, base, secret, sessions) {
+        const version = this._posterVersion;
+        const results = sessions.slice();
+        const keys = sessions.map(session => (session.thumb
+            ? posterCacheKey(provider.id, base, session.thumb) : null));
+        // Validate remembered paths asynchronously; a pruned or externally
+        // deleted file must not leave a permanent placeholder.
+        const validations = [];
+        for (const [index, key] of keys.entries()) {
+            if (!key)
+                continue;
+            const path = this._posterPaths.get(key);
+            if (!path)
+                continue;
+            validations.push(fileExists(path, this._cancellable).then(exists => {
+                if (exists) {
+                    results[index] = {...sessions[index], art_path: path};
+                } else {
+                    this._posterPaths.delete(key);
+                    this._posterVersion++;
+                }
+            }));
+        }
+        await Promise.all(validations);
+        const jobs = [];
+        let budget = MAX_POSTERS;
+        for (const [index, key] of keys.entries()) {
+            if (!key || this._posterPaths.has(key) || budget <= 0)
+                continue;
+            budget--;
+            jobs.push(this._resolvePoster(provider, base, secret, sessions[index].thumb, key)
+                .then(path => {
+                    if (path)
+                        results[index] = {...sessions[index], art_path: path};
+                }));
+        }
+        await Promise.all(jobs);
+        // Prune at most once per batch, then drop in-memory paths for files
+        // that were removed.
+        if (this._posterVersion !== version && prunePosterCache())
+            this._forgetMissingPosters();
+        for (const [index, key] of keys.entries()) {
+            if (!key)
+                continue;
+            const path = this._posterPaths.get(key);
+            if (path)
+                results[index] = {...sessions[index], art_path: path};
+        }
+        return results;
+    }
+
+    // Starts poster work without delaying the session list. The next rebuild
+    // (triggered by onUpdate) attaches the downloaded paths.
+    _queuePosters(provider, base, secret, sessions, type) {
+        if (this._posterRunning || this._cancellable.is_cancelled() ||
+                !sessions.some(session => session.thumb))
+            return;
+        this._posterRunning = true;
+        const version = this._posterVersion;
+        this._sessionPosters(provider, base, secret, sessions)
+            .then(() => {
+                if (this._posterVersion !== version)
+                    this._onUpdate?.(type);
+            })
+            .catch(() => {})
+            .finally(() => {
+                this._posterRunning = false;
+            });
+    }
+
+    // The last good sessions survive transient poll failures; auth and
+    // configuration errors still replace them immediately.
+    _staleSessions(key, code) {
+        const previous = this._sessionGood.get(key);
+        const transient = ['unreachable', 'offline', 'rate-limited', 'bad-reply'];
+        if (!previous || !transient.includes(code)) {
+            // An auth/configuration failure must not be papered over by an
+            // older good list on a later transient failure.
+            this._sessionGood.delete(key);
+            return failure(code);
+        }
+        return {...previous, stale: true, last_error: code};
+    }
+
+    _attachPosters(provider, base, sessions, showArt) {
+        return sessions.map(session => {
+            const rest = {...session};
+            delete rest.art_path;
+            if (!showArt || !session.thumb)
+                return rest;
+            const path = this._posterPaths.get(
+                posterCacheKey(provider.id, base, session.thumb));
+            return path ? {...rest, art_path: path} : rest;
+        });
+    }
+
+    _plex(widget, options) {
+        const provider = providerFor(options.media_provider);
+        const base = serverBase(options.url);
+        if (!base)
+            return null;
+        const binding = `${options.media_provider ?? 'plex'}|${options.url}`;
+        const secret = this._secret(widget.id, 'token', binding);
+        if (offline()) {
+            if (!secret)
+                return failure('offline');
+            const key = `${sessionCacheKey(provider.id, base, secret)}:${widget.id}`;
+            const data = this._staleSessions(key, 'offline');
+            if (!data || !Array.isArray(data.sessions))
+                return data;
+            return {
+                ...data,
+                sessions: this._attachPosters(
+                    provider, base, data.sessions, options.show_art !== false),
+            };
+        }
+        if (!secret)
+            return failure('no-token');
+        const request = provider.request(base, secret);
+        const poll = pollInterval(widget.refresh);
+        const key = `${sessionCacheKey(provider.id, base, secret)}:${widget.id}`;
+        const data = this._get(key, {...widget, refresh: poll}, async () => {
+            const [status, body] = await this._fetch(request.url, {
+                method: request.method,
+                headers: request.headers,
+                body: request.body,
+                allowedHosts: [sources.hostOf(base)],
+            });
+            if (status === BLOCKED)
+                return this._staleSessions(key, 'blocked');
+            if (!ok(status))
+                return this._staleSessions(key, statusError(status).error);
+            const parsed = provider.parse(body);
+            if (parsed === null)
+                return this._staleSessions(key, 'bad-reply');
+            if (parsed.error)
+                return this._staleSessions(key, parsed.error);
+            const result = {
+                ...parsed,
+                sessions: parsed.sessions,
+                provider: provider.id,
+                link: provider.activityUrl(base),
+                updated_at: now(),
+            };
+            this._sessionGood.set(key, result);
+            return result;
+        }, poll);
+        if (!data || !Array.isArray(data.sessions))
+            return data;
+        if (options.show_art !== false)
+            this._queuePosters(provider, base, secret, data.sessions, widget.type);
+        return {
+            ...data,
+            sessions: this._attachPosters(
+                provider, base, data.sessions, options.show_art !== false),
+        };
     }
 
     // -- Local files and settings ------------------------------------------------

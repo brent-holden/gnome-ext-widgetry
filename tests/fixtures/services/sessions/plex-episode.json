@@ -1,0 +1,34 @@
+{
+  "MediaContainer": {
+    "size": 1,
+    "Metadata": [
+      {
+        "type": "episode",
+        "title": "The Beginning",
+        "grandparentTitle": "Example Show",
+        "parentTitle": "Season 1",
+        "parentIndex": 1,
+        "index": 2,
+        "duration": 2700000,
+        "viewOffset": 675000,
+        "thumb": "/library/metadata/202/thumb/1700000001",
+        "User": {"title": "bob"},
+        "Player": {
+          "title": "Bedroom",
+          "state": "paused",
+          "product": "Plex Web",
+          "platform": "Chrome"
+        },
+        "Session": {"id": "plex-session-episode-1"},
+        "Media": [
+          {
+            "container": "mp4",
+            "videoCodec": "hevc",
+            "audioCodec": "eac3",
+            "Part": [{"decision": "directstream"}]
+          }
+        ]
+      }
+    ]
+  }
+}
