@@ -10,7 +10,7 @@ and human review (see "What remains blocked").
   exactly `scripts/extension-files.txt` (asserted by `tests/zip_check.sh`):
   no `cli/`, tests, schemas, caches or dotfiles.
 - `metadata.json`: UUID `widgetry@brent-holden.github.io`, `shell-version`
-  46-51, `version` 28, `version-name` "1.9.0", project URL. No
+  46-51, `version` 29, `version-name` "1.9.1", project URL. No
   `session-modes` (disabled on the lock screen) and no `settings-schema`.
   EGO assigns its own `version` integer on upload; `version-name` is what
   users see.
@@ -75,7 +75,7 @@ GNOME's screenshot tool.
   Air quality, stargazing cloud cover, and Wind stay on Open-Meteo. Radar
   fetches RainViewer/NASA GIBS tiles around those coordinates. No IP
   geolocation. The only identifier is the `Widgetry/<version>
-  (+https://github.com/brent-holden/widgetry)` user agent (a project URL, not
+  (+https://github.com/brent-holden/gnome-ext-widgetry)` user agent (a project URL, not
   a personal email). Forecasts are cached in the private
   `~/.cache/widgetry/weather` directory; the filename contains the rounded
   coordinates and units (with a provider suffix for MET Norway), the one
@@ -232,7 +232,7 @@ that read like LLM prompts. The author must be able to explain every line.
 Fixed (low-risk):
 
 - `metadata.json` description no longer points at "the Widgetry app";
-  `version` 28, `version-name` "1.9.0".
+  `version` 29, `version-name` "1.9.1".
 - Removed the CLI, the Python editor, packaging, and layout/Conky import; the
   extension is self-contained.
 - Comments in `extension.js`, `lib/approvals.js`, `lib/online.js` no longer

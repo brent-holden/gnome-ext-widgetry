@@ -27,7 +27,7 @@ import {defaultUnitsFallback, resolveUnits} from './units.js';
 // Bumped with each release (scripts and tests check it against metadata).
 // MET Norway requires an identifying User-Agent with a contact URL; the
 // project page is used instead of a personal email address.
-export const USER_AGENT = `Widgetry/${VERSION} (+https://github.com/brent-holden/widgetry)`;
+export const USER_AGENT = `Widgetry/${VERSION} (+https://github.com/brent-holden/gnome-ext-widgetry)`;
 
 // Open-Meteo names stay here as compatibility wrappers; the implementation
 // lives in weatherproviders.js so other backends can be plugged in.
