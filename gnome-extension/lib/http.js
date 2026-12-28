@@ -144,7 +144,11 @@ function responseHeaders(message) {
     const headers = {};
     try {
         message.get_response_headers().foreach((name, value) => {
-            headers[String(name).toLowerCase()] = String(value);
+            const key = String(name).toLowerCase();
+            // Several Set-Cookie headers are kept (comma-joined) so a
+            // session cookie is not lost behind another cookie.
+            headers[key] = key === 'set-cookie' && headers[key]
+                ? `${headers[key]}, ${value}` : String(value);
         });
     } catch (_error) {
         // Test doubles may not expose response headers.
@@ -156,6 +160,7 @@ function responseHeaders(message) {
 // when the host is unreachable. Rejects only when `cancellable` is cancelled.
 function sendOnce(session, url, {
     method, headers, body, cancellable, manual, collectHeaders = false,
+    contentType = 'application/json',
 }) {
     return new Promise((resolve, reject) => {
         let message;
@@ -174,7 +179,7 @@ function sendOnce(session, url, {
         for (const [name, value] of Object.entries(headers))
             requestHeaders.replace(name, value);
         if (body !== null)
-            message.set_request_body_from_bytes('application/json', new GLib.Bytes(new TextEncoder().encode(body)));
+            message.set_request_body_from_bytes(contentType, new GLib.Bytes(new TextEncoder().encode(body)));
         session.send_async(message, GLib.PRIORITY_LOW, cancellable, (source, result) => {
             let stream;
             try {
@@ -245,9 +250,12 @@ function sendOnce(session, url, {
 // `includeHeaders: true` opts into a third element: the response headers as a
 // lower-case-name object. `withHeaders`/`returnHeaders` are accepted aliases.
 // This is intentionally opt-in so no caller changes shape accidentally.
+// `contentType` labels a request body (JSON unless a caller, such as the
+// qBittorrent sign-in form, says otherwise).
 export async function soupFetch(session, url, {
     method = 'GET', headers = {}, body = null, cancellable = null, allowedHosts = null,
     includeHeaders = false, withHeaders = false, returnHeaders = false,
+    contentType = 'application/json',
 } = {}) {
     const wantsHeaders = includeHeaders || withHeaders || returnHeaders;
     const result = (status, bytes, response = {}) => (wantsHeaders
@@ -262,7 +270,7 @@ export async function soupFetch(session, url, {
         // eslint-disable-next-line no-await-in-loop
         const [status, bytes, location, response] = await sendOnce(session, current, {
             method: currentMethod, headers, body: currentBody, cancellable, manual,
-            collectHeaders: wantsHeaders,
+            collectHeaders: wantsHeaders, contentType,
         });
         if (!manual || !REDIRECTS.has(status))
             return result(status, bytes, response);

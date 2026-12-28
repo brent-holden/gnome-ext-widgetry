@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "family": "downloads",
+  "provider": "SABnzbd API (mode=queue, mode=history, output=json, apikey query parameter); qBittorrent WebUI API v2 (POST /api/v2/auth/login, /api/v2/transfer/info, /api/v2/torrents/info)",
+  "provenance": {
+    "kind": "synthetic",
+    "source": "Response shapes from the SABnzbd API documentation (sabnzbd.org/wiki/advanced/api: queue slots with mb/mbleft/percentage/timeleft, kbpersec, diskspace1/2 in GB, history slots with status/fail_message/bytes/completed, {status:false,error:'API Key Incorrect'}) and the qBittorrent WebUI API v2 wiki (login 'Ok.'/'Fails.' with an SID cookie, 403 when banned or not signed in, transfer/info speeds in bytes/s and connection_status, torrents/info states including the qBittorrent 5 stoppedDL/stoppedUP names and the 8640000 s unknown ETA). Port 8080 and the SABnzbd API key location follow the local nomad-mediaserver-packs repo (packs/sabnzbd/README.md: Web UI on :8080, API key in Config > General); that repo has no qBittorrent pack, so qBittorrent uses its own default Web UI port 8080.",
+    "date": "2026-12-28",
+    "notes": "Names, hashes, sizes, and speeds are invented. Addresses use 127.0.0.1 or TEST-NET-1 (192.0.2.0/24). The SID value and nzo ids are placeholders; no real API keys, passwords, or cookies. Live validation against the user's SABnzbd and qBittorrent is deferred and is not claimed by these fixtures."
+  },
+  "files": {
+    "responses.json": "Keyed {path, status, body[, headers]} replies. SABnzbd: queue downloading (3 items, one queued, one individually paused, '*' category), paused queue, idle (empty), disk full (paused with 0.42 GB free), stalled (Downloading at 0 KB/s), a multi-day d:hh:mm:ss timeleft with low disk, history with one completed and two failed (incl. a disk-full unpack failure), empty history, wrong key as 200 JSON, missing key as 403 JSON, wrong key as plain text, an HTML login page, and 404. qBittorrent: login OK with Set-Cookie, 'Fails.' (200), 401, banned (403), 403 without a session, transfer info active/idle/disconnected, a mixed torrent list covering every state family, the downloading-only fallback list, seeding-only, stalled-only, paused-only (v4 and v5 names), empty, and a non-list reply",
+    "configs.json": "Option sets: SABnzbd defaults; SABnzbd behind a /sabnzbd URL base; qBittorrent with a user name; qBittorrent with localhost authentication bypass (no user name); an address with userinfo (refused)"
+  }
+}

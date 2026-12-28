@@ -177,6 +177,17 @@ GNOME's screenshot tool.
   `/metrics` on the backend host. Request/token history (at most 40 samples
   each) is kept in memory only and cleared on disable. The card sends no
   notifications. Live validation is deferred and is not claimed.
+- **Download clients.** The optional Downloads card reads only status
+  endpoints of the SABnzbd or qBittorrent address the user entered
+  (SABnzbd `mode=queue` and `mode=history`; qBittorrent
+  `/api/v2/transfer/info` and `/api/v2/torrents/info`). It never pauses,
+  resumes, adds, or deletes anything. SABnzbd's API requires the API key in
+  the request query: it goes only to the configured host and is redacted
+  from diagnostics, and cache keys hold only a fingerprint. qBittorrent
+  receives the user name and password in one sign-in form
+  (`/api/v2/auth/login`); the session cookie it returns is kept in memory
+  only, sent only to that host, and dropped on disable. Live
+  SABnzbd/qBittorrent validation is deferred and is not claimed.
 - **Local countdowns and collection schedules.** Countdown events and Trash
   rules/exceptions are stored in `config.json` as validated JSON lines and
   never leave the machine. Trash can also read a municipal ICS **file** chosen
@@ -232,7 +243,8 @@ GNOME's screenshot tool.
     changes the list; otherwise each feed address the user entered.
 - **User-addressed widgets** (server status, email over IMAP/TLS, GitHub,
   Home Assistant, Pi-hole, Syncthing, Plex/Tautulli, Plex Server Load,
-  Jellyfin/Emby, Prometheus/Grafana, AI Inference/LiteLLM) contact only
+  Jellyfin/Emby, Prometheus/Grafana, AI Inference/LiteLLM, Downloads
+  (SABnzbd/qBittorrent)) contact only
   the address or account the user configured. Secrets live in
   `~/.local/state/widgetry/credentials.json` (0600) and are withheld if the
   widget's address changes.

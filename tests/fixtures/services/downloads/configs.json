@@ -1,0 +1,32 @@
+{
+  "sabnzbd-default": {
+    "download_client": "sabnzbd",
+    "url": "http://127.0.0.1:8080",
+    "username": "",
+    "count": 5
+  },
+  "sabnzbd-url-base": {
+    "download_client": "sabnzbd",
+    "url": "http://192.0.2.20:8080/sabnzbd/",
+    "username": "",
+    "count": 3
+  },
+  "qbittorrent-login": {
+    "download_client": "qbittorrent",
+    "url": "http://192.0.2.21:8080",
+    "username": "admin",
+    "count": 5
+  },
+  "qbittorrent-bypass": {
+    "download_client": "qbittorrent",
+    "url": "http://127.0.0.1:8080",
+    "username": "",
+    "count": 10
+  },
+  "invalid-userinfo": {
+    "download_client": "sabnzbd",
+    "url": "http://user:pass@192.0.2.20:8080",
+    "username": "",
+    "count": 5
+  }
+}
