@@ -1,0 +1,65 @@
+{
+  "MediaContainer": {
+    "size": 2,
+    "Metadata": [
+      {
+        "sessionKey": "21",
+        "type": "movie",
+        "title": "Sintel",
+        "duration": 600000,
+        "viewOffset": 120000,
+        "thumb": "/library/metadata/21/thumb/1700000000",
+        "User": {
+          "title": "alice"
+        },
+        "Player": {
+          "title": "Living Room",
+          "state": "playing"
+        },
+        "Session": {
+          "id": "plex-load-session-21",
+          "bandwidth": 20000,
+          "location": "lan"
+        },
+        "Media": [
+          {
+            "Part": [
+              {
+                "decision": "directplay"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "sessionKey": "22",
+        "type": "movie",
+        "title": "Cosmos Laundromat",
+        "duration": 600000,
+        "viewOffset": 120000,
+        "thumb": "/library/metadata/22/thumb/1700000000",
+        "User": {
+          "title": "bob"
+        },
+        "Player": {
+          "title": "Living Room",
+          "state": "playing"
+        },
+        "Session": {
+          "id": "plex-load-session-22",
+          "bandwidth": 18500,
+          "location": "lan"
+        },
+        "Media": [
+          {
+            "Part": [
+              {
+                "decision": "directplay"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

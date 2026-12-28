@@ -79,6 +79,8 @@ export const WIDGET_TYPES = {
         'video-display-symbolic'],
     prometheus: ['Prometheus', 'PromQL checks, alerts, and Grafana health',
         'utilities-system-monitor-symbolic'],
+    plex_load: ['Plex Server Load', 'Streams, transcodes, bandwidth, and optional host metrics',
+        'utilities-system-monitor-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -528,6 +530,42 @@ export const OPTION_SPEC = {
                 label: 'Grafana API token (optional, for alerts)', bind: ['grafana_url']},
             {key: 'grafana_dashboard', kind: 'text',
                 label: 'Dashboard URL for the card (optional)',
+                invalid: 'Enter a full http(s) dashboard or panel address'},
+        ],
+    },
+    plex_load: {
+        description: 'Shows how busy your Plex server is: active streams, direct play ' +
+            'versus transcoding, and the total bandwidth Plex or Tautulli reports. ' +
+            'Plex uses an X-Plex-Token header; Tautulli uses its API key. The secret is ' +
+            'kept in ~/.local/state/widgetry and is only sent to the source and address ' +
+            'it was entered for. Plex does not report host CPU, memory, or GPU use; for ' +
+            'those, add a Prometheus address and PromQL checks (JSON lines with label, ' +
+            'query, and optional unit, warn, critical, and link). Thresholds of 0 are ' +
+            'off. History is kept only in memory. HTTPS certificates are always verified.',
+        rows: [
+            {key: 'media_provider', kind: 'choice', label: 'Source',
+                choices: [['plex', 'Plex'], ['tautulli', 'Tautulli']]},
+            {key: 'url', kind: 'text', label: 'Server address',
+                invalid: 'Enter an address such as http://127.0.0.1:32400'},
+            {key: 'token', keys: [], kind: 'secret', label: 'Plex token / Tautulli API key',
+                bind: ['media_provider', 'url']},
+            {key: 'transcode_warn', kind: 'int', label: 'Transcodes warning (0 = off)',
+                min: 0, max: 50},
+            {key: 'transcode_critical', kind: 'int', label: 'Transcodes critical (0 = off)',
+                min: 0, max: 50},
+            {key: 'bandwidth_warn', kind: 'int', label: 'Bandwidth warning, Mbps (0 = off)',
+                min: 0, max: 100000},
+            {key: 'bandwidth_critical', kind: 'int', label: 'Bandwidth critical, Mbps (0 = off)',
+                min: 0, max: 100000},
+            {key: 'prometheus_url', kind: 'text', label: 'Prometheus address (optional)',
+                invalid: 'Enter an address such as http://127.0.0.1:9091'},
+            {key: 'checks', kind: 'records', label: 'Host checks (JSON, one per line)',
+                hint: '{"label":"CPU","query":"avg(nomad_client_host_cpu_total_percent)",' +
+                    '"unit":"%","warn":80,"critical":95} · ' +
+                    '{"label":"Memory","query":"100 * sum(nomad_client_host_memory_used) / ' +
+                    'sum(nomad_client_host_memory_total)","unit":"%","warn":85,"critical":95}'},
+            {key: 'grafana_dashboard', kind: 'text',
+                label: 'Grafana dashboard URL (optional)',
                 invalid: 'Enter a full http(s) dashboard or panel address'},
         ],
     },

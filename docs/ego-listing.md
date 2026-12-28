@@ -10,7 +10,7 @@ and human review (see "What remains blocked").
   exactly `scripts/extension-files.txt` (asserted by `tests/zip_check.sh`):
   no `cli/`, tests, schemas, caches or dotfiles.
 - `metadata.json`: UUID `widgetry@brent-holden.github.io`, `shell-version`
-  46-51, `version` 30, `version-name` "1.10.0", project URL. No
+  46-51, `version` 31, `version-name` "1.11.0", project URL. No
   `session-modes` (disabled on the lock screen) and no `settings-schema`.
   EGO assigns its own `version` integer on upload; `version-name` is what
   users see.
@@ -155,6 +155,15 @@ GNOME's screenshot tool.
   Query text never leaves the configured Prometheus host. A short per-check
   value history (at most 40 samples) is kept in memory only and cleared on
   disable. Live Prometheus/Grafana validation is deferred and is not claimed.
+- **Plex server load.** The optional Plex Server Load card uses the same
+  Plex `/status/sessions` or Tautulli activity request, token handling, and
+  host pinning as the Plex card, but shows only counts (streams, direct play,
+  transcodes) and reported bandwidth: no titles, user names, or posters. Its
+  optional host rows send the user's PromQL checks to the configured
+  Prometheus address only; without one, no Prometheus request is made.
+  Streams/transcodes/bandwidth history (at most 40 samples each) is kept in
+  memory only and cleared on disable. Live Plex/Tautulli/Prometheus/Grafana
+  validation is deferred and is not claimed.
 - **Local countdowns and collection schedules.** Countdown events and Trash
   rules/exceptions are stored in `config.json` as validated JSON lines and
   never leave the machine. Trash can also read a municipal ICS **file** chosen
@@ -209,8 +218,8 @@ GNOME's screenshot tool.
     (`https://fedoramagazine.org/feed/`), which it fetches until the user
     changes the list; otherwise each feed address the user entered.
 - **User-addressed widgets** (server status, email over IMAP/TLS, GitHub,
-  Home Assistant, Pi-hole, Syncthing, Plex/Tautulli, Jellyfin/Emby,
-  Prometheus/Grafana) contact only
+  Home Assistant, Pi-hole, Syncthing, Plex/Tautulli, Plex Server Load,
+  Jellyfin/Emby, Prometheus/Grafana) contact only
   the address or account the user configured. Secrets live in
   `~/.local/state/widgetry/credentials.json` (0600) and are withheld if the
   widget's address changes.
@@ -247,7 +256,7 @@ that read like LLM prompts. The author must be able to explain every line.
 Fixed (low-risk):
 
 - `metadata.json` description no longer points at "the Widgetry app";
-  `version` 30, `version-name` "1.10.0".
+  `version` 31, `version-name` "1.11.0".
 - Removed the CLI, the Python editor, packaging, and layout/Conky import; the
   extension is self-contained.
 - Comments in `extension.js`, `lib/approvals.js`, `lib/online.js` no longer

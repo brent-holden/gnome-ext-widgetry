@@ -42,6 +42,7 @@ import {
     serverBase, sessionCacheKey, writePoster,
 } from './sessions.js';
 import {SeriesStore} from './series.js';
+import {MAX_LOAD_CHECKS, loadProvider, loadSummary} from './plexload.js';
 import {effectiveSettings, loadPlugin, sourceUrl, textData} from './plugins.js';
 import {Providers, Throttle} from './providers.js';
 import * as radar from './radar.js';
@@ -69,6 +70,8 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 const TIMEOUT = 15;
 // Every Prometheus check on a full desktop (40 cards x 12 checks).
 const MAX_CHECK_KEYS = MAX_WIDGETS * MAX_PROMETHEUS_CHECKS;
+// Plus three load series (streams, transcodes, bandwidth) per card.
+const MAX_SERIES_KEYS = MAX_CHECK_KEYS + MAX_WIDGETS * 3;
 
 const now = () => GLib.get_real_time() / 1e6;
 const failure = code => ({error: code, updated_at: now()});
@@ -300,7 +303,7 @@ export class Online {
         this._checkSuccess = new Map(); // prometheus check cache key -> last success time
         // Bounded in-memory check history, sized for every check on every card
         // so a full desktop never evicts a series before its next sample.
-        this._series = new SeriesStore({maxKeys: MAX_CHECK_KEYS});
+        this._series = new SeriesStore({maxKeys: MAX_SERIES_KEYS});
         this._alertPacing = new Map(); // alert cache key -> total interval from response cache headers
         this._alertObservations = new Map(); // widget id -> last observed fetch/settings
         this._domainObservations = new Map(); // widget id -> last observed domain state
@@ -1580,6 +1583,64 @@ export class Online {
             Boolean(alerts?.stale) || Boolean(grafana?.health?.stale) ||
             Boolean(grafana?.alerts?.stale);
         return {checks: results, alerts, grafana, updated_at: now(), stale};
+    }
+
+    // -- Plex server load -----------------------------------------------------
+    //
+    // The Plex half reuses _plex (same secret binding, cache key, host
+    // pinning, poll clamp, and stale handling) without posters. Each new
+    // successful poll adds one point to the in-memory load series; repeated
+    // rebuilds of the same reply add nothing. The optional Prometheus half
+    // reuses _prometheusCheck, so each host check has its own key, history,
+    // and stale cap. Neither half can blank the other.
+    _plexLoadHistory(widget, provider, base, plex) {
+        const key = `plex_load:${widget.id}:${fingerprint(`${provider}|${base}`)}`;
+        if (plex && Array.isArray(plex.sessions) && !plex.stale &&
+                typeof plex.updated_at === 'number') {
+            const last = this._series.points(`${key}:streams`).at(-1);
+            if (last?.t !== plex.updated_at) {
+                const summary = loadSummary(plex);
+                this._series.push(`${key}:streams`, summary.streams, plex.updated_at);
+                this._series.push(`${key}:transcodes`, summary.transcode, plex.updated_at);
+                if (summary.bandwidth !== null)
+                    this._series.push(`${key}:bandwidth`, summary.bandwidth, plex.updated_at);
+            }
+        }
+        return {
+            streams: this._series.get(`${key}:streams`),
+            transcodes: this._series.get(`${key}:transcodes`),
+            bandwidth: this._series.get(`${key}:bandwidth`),
+        };
+    }
+
+    _plex_load(widget, options) {
+        const provider = loadProvider(options.media_provider);
+        const base = serverBase(options.url);
+        let plex = null;
+        let history = {streams: [], transcodes: [], bandwidth: []};
+        if (base) {
+            plex = this._plex(widget, {...options, media_provider: provider, show_art: false});
+            history = this._plexLoadHistory(widget, provider, base, plex);
+        }
+        // Without a Plex address the model shows only "Add your server", so
+        // host checks would be fetched and discarded; skip them.
+        if (!base)
+            return {plex, history, checks: [], prometheus: null, updated_at: now(), stale: false};
+        const configured = String(options.prometheus_url ?? '');
+        const prometheusRoot = prometheusBase(configured);
+        let prometheus = null;
+        let checks = [];
+        if (prometheusRoot) {
+            prometheus = {base: prometheusRoot};
+            checks = parseRecords(options.checks, parseCheckRecord)
+                .slice(0, MAX_LOAD_CHECKS)
+                .map(record => this._prometheusCheck(widget, prometheusRoot, record));
+        } else if (configured.trim()) {
+            // Refused (credentials, query, fragment): reported, never fetched.
+            prometheus = {invalid: true};
+        }
+        const stale = Boolean(plex?.stale) || checks.some(check => check?.stale);
+        return {plex, history, checks, prometheus, updated_at: now(), stale};
     }
 
     // -- Local files and settings ------------------------------------------------

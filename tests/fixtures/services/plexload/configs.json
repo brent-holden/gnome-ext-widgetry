@@ -1,0 +1,50 @@
+{
+  "plex-only": {
+    "media_provider": "plex",
+    "url": "http://127.0.0.1:32400",
+    "transcode_warn": 2,
+    "transcode_critical": 4,
+    "bandwidth_warn": 0,
+    "bandwidth_critical": 0,
+    "prometheus_url": "",
+    "checks": [],
+    "grafana_dashboard": ""
+  },
+  "tautulli-only": {
+    "media_provider": "tautulli",
+    "url": "http://127.0.0.1:8181",
+    "transcode_warn": 2,
+    "transcode_critical": 4,
+    "bandwidth_warn": 20,
+    "bandwidth_critical": 50,
+    "prometheus_url": "",
+    "checks": [],
+    "grafana_dashboard": ""
+  },
+  "plex-prometheus": {
+    "media_provider": "plex",
+    "url": "http://127.0.0.1:32400",
+    "transcode_warn": 1,
+    "transcode_critical": 3,
+    "bandwidth_warn": 25,
+    "bandwidth_critical": 100,
+    "prometheus_url": "http://127.0.0.1:9091",
+    "checks": [
+      "{\"label\":\"CPU\",\"query\":\"avg(nomad_client_host_cpu_total_percent)\",\"unit\":\"%\",\"warn\":80,\"critical\":95}",
+      "{\"label\":\"Memory\",\"query\":\"100 * sum(nomad_client_host_memory_used) / sum(nomad_client_host_memory_total)\",\"unit\":\"%\",\"warn\":85,\"critical\":95}",
+      "{\"label\":\"GPU\",\"query\":\"avg(gpu_busy_percent)\",\"unit\":\"%\",\"warn\":90}"
+    ],
+    "grafana_dashboard": "http://127.0.0.1:3000/d/plex-host/plex-host"
+  },
+  "plex-prometheus-invalid": {
+    "media_provider": "plex",
+    "url": "http://127.0.0.1:32400",
+    "transcode_warn": 2,
+    "transcode_critical": 4,
+    "bandwidth_warn": 0,
+    "bandwidth_critical": 0,
+    "prometheus_url": "http://user:secret@127.0.0.1:9091",
+    "checks": [],
+    "grafana_dashboard": ""
+  }
+}

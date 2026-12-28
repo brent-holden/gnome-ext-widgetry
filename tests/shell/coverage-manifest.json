@@ -103,7 +103,8 @@
   ],
   "coverage-media.json": [
    "plex",
-   "jellyfin"
+   "jellyfin",
+   "plex_load"
   ],
   "coverage-monitoring.json": [
    "prometheus"
@@ -299,6 +300,10 @@
    "list"
   ],
   "prometheus": [
+   "big",
+   "list"
+  ],
+  "plex_load": [
    "big",
    "list"
   ]

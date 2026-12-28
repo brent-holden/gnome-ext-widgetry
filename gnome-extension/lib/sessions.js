@@ -107,6 +107,21 @@ function progressOf(position, duration, fallbackFraction) {
     return clamp(fallbackFraction, 0, 1);
 }
 
+// Plex and Tautulli report stream bandwidth in kilobits per second.
+function kbps(value) {
+    const parsed = number(value);
+    return parsed === null || parsed < 0 ? null : parsed;
+}
+
+function locationOf(value) {
+    const location = clean(value, 10).toLowerCase();
+    return location === 'lan' || location === 'wan' ? location : '';
+}
+
+function flag(value) {
+    return value === true || value === 1 || value === '1';
+}
+
 function stateOf(value) {
     const state = clean(value, 20).toLowerCase();
     if (state === 'play')
@@ -154,6 +169,17 @@ function plexDecision(item) {
     return 'unknown';
 }
 
+// Hardware transcoding: Plex names the decoder/encoder it used, or reports a
+// full hardware pipeline. A requested-but-unused accelerator does not count.
+function plexHardware(item) {
+    const transcode = item.TranscodeSession;
+    if (!transcode || typeof transcode !== 'object' || Array.isArray(transcode))
+        return false;
+    return transcode.transcodeHwFullPipeline === true ||
+        Boolean(clean(transcode.transcodeHwDecoding, 40)) ||
+        Boolean(clean(transcode.transcodeHwEncoding, 40));
+}
+
 function plexSession(item, index) {
     const type = clean(item.type, 20).toLowerCase() || 'unknown';
     const session = {
@@ -173,6 +199,9 @@ function plexSession(item, index) {
         position: milliseconds(item.viewOffset),
         decision: plexDecision(item),
         thumb: posterPathOf(item.thumb),
+        bandwidth: kbps(item.Session?.bandwidth),
+        location: locationOf(item.Session?.location),
+        hardware: plexHardware(item),
     };
     session.progress = progressOf(session.position, session.duration, percentFraction(item.progress));
     return session;
@@ -238,6 +267,10 @@ function tautulliSession(item, index) {
         position: milliseconds(item.view_offset),
         decision: tautulliDecision(item),
         thumb: posterPathOf(item.thumb),
+        bandwidth: kbps(item.bandwidth),
+        location: locationOf(item.location),
+        hardware: flag(item.transcode_hw_decoding) || flag(item.transcode_hw_encoding) ||
+            flag(item.transcode_hw_full_pipeline),
     };
     session.progress = progressOf(
         session.position, session.duration, percentFraction(item.progress_percent));
@@ -268,7 +301,18 @@ export function parseTautulliActivity(payload) {
             continue;
         sessions.push(tautulliSession(item, index));
     }
-    return {sessions, stream_count: integer(body.stream_count) ?? sessions.length};
+    // Tautulli's own server-wide totals. They count every stream, not only
+    // the MAX_SESSIONS parsed here; null when a field is absent.
+    const totals = {
+        streams: integer(body.stream_count),
+        direct_play: integer(body.stream_count_direct_play),
+        direct_stream: integer(body.stream_count_direct_stream),
+        transcode: integer(body.stream_count_transcode),
+        bandwidth: kbps(body.total_bandwidth),
+        lan_bandwidth: kbps(body.lan_bandwidth),
+        wan_bandwidth: kbps(body.wan_bandwidth),
+    };
+    return {sessions, stream_count: totals.streams ?? sessions.length, totals};
 }
 
 // -- Jellyfin / Emby --------------------------------------------------------
@@ -696,7 +740,8 @@ export function sessionTitle(session) {
     return title;
 }
 
-function problem(error, provider, link) {
+// The big-layout failure model; the server load card reuses its wording.
+export function sessionProblem(error, provider, link) {
     const secret = `${provider.name} ${provider.secretName === 'api_key' ? 'API key' : 'token'}`;
     const messages = {
         'no-token': [`Add a ${secret}`, `Enter your ${secret} in Widgetry`],
@@ -729,7 +774,7 @@ export function sessionsModel(options, data, _now = new Date()) {
     if (data === null || data === undefined)
         return {layout: 'list', rows: [], empty: `Connecting to ${provider.name}…`, link};
     if (data.error)
-        return problem(data.error, provider, link);
+        return sessionProblem(data.error, provider, link);
     const sessions = Array.isArray(data.sessions) ? data.sessions : [];
     if (!sessions.length) {
         return {

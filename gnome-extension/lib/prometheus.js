@@ -538,7 +538,7 @@ function toneFor(state, stale = false) {
     return 'bad';
 }
 
-const FAILURES = [
+export const FAILURES = [
     'invalid-address', 'auth', 'unreachable', 'offline', 'timeout', 'bad-query', 'bad-reply', 'blocked',
     'rate-limited', 'not-found',
 ];
@@ -558,8 +558,9 @@ export function checkLink(base, query, link = '') {
 // A stale row (last good value reused while Prometheus is failing) is never
 // OK for the card as a whole: its `state` is the failure, except that a
 // previously critical value stays critical. Past `stale_until` the old value
-// is dropped and only the failure is shown.
-function checkRow(check, record, base, nowSeconds) {
+// is dropped and only the failure is shown. Exported for the Plex server load
+// card, which shows the same rows for its optional host metrics.
+export function checkRow(check, record, base, nowSeconds) {
     const expired = check.stale && typeof check.stale_until === 'number' &&
         nowSeconds > check.stale_until;
     if (expired) {
