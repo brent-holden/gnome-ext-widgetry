@@ -11,10 +11,11 @@ import {liveModel} from '../../gnome-extension/lib/livecards.js';
 import {Online} from '../../gnome-extension/lib/online.js';
 import {Scene} from '../../gnome-extension/lib/scene.js';
 import {
-    MAX_POSTER_BYTES, MAX_SESSIONS, POSTER_CACHE_FILES, plex, pollInterval,
-    posterCacheName, posterDirectory, posterPath, providerFor,
-    parsePlexSessions, parseTautulliActivity, prunePosterCache,
-    sessionCacheKey, sessionsModel, tautulli,
+    MAX_POSTER_BYTES, MAX_SESSIONS, POSTER_CACHE_FILES, SESSION_ART_TYPES, emby,
+    jellyfin, plex, pollInterval, posterCacheName, posterDirectory, posterPath,
+    providerFor, parseEmbySessions, parseJellyfinSessions, parsePlexSessions,
+    parseTautulliActivity, prunePosterCache, sessionCacheKey, sessionsModel,
+    tautulli,
 } from '../../gnome-extension/lib/sessions.js';
 import {assert, assertEqual, describe, it} from './harness.js';
 import {sleep, withEnv} from './helpers.js';
@@ -138,8 +139,155 @@ describe('session providers', () => {
 
     it('falls back to Plex for an unknown provider', () => {
         assertEqual(providerFor('tautulli'), tautulli);
-        assertEqual(providerFor('jellyfin'), plex);
+        assertEqual(providerFor('jellyfin'), jellyfin);
+        assertEqual(providerFor('emby'), emby);
+        assertEqual(providerFor('unknown'), plex);
         assertEqual(providerFor(undefined), plex);
+    });
+
+    it('uses the X-Emby-Token header for Jellyfin and Emby without URL secrets', () => {
+        for (const provider of [jellyfin, emby]) {
+            const request = provider.request('http://media.test:8096/', 'secret');
+            assertEqual(request.url, 'http://media.test:8096/Sessions');
+            assertEqual(request.headers['X-Emby-Token'], 'secret');
+            assert(!request.url.includes('secret'));
+            assert(!request.diagnostic.includes('secret'));
+        }
+        assertEqual(jellyfin.activityUrl('http://media.test:8096/'),
+            'http://media.test:8096/web/index.html#!/home');
+        assertEqual(emby.activityUrl('http://media.test:8096/'),
+            'http://media.test:8096/web/index.html#!/home.html');
+    });
+
+    it('keeps Jellyfin and Emby secrets and servers out of cache identity', () => {
+        for (const provider of ['jellyfin', 'emby']) {
+            const key = sessionCacheKey(provider, 'http://media.test:8096/', 'secret');
+            assert(key.startsWith(`sessions:${provider}:`));
+            assert(/^sessions:(?:jellyfin|emby):[0-9a-f]{12}:[0-9a-f]{12}$/.test(key));
+            assertEqual(key, sessionCacheKey(provider, 'http://media.test:8096', 'secret'));
+            assert(!key.includes('secret'));
+            assert(!key.includes('media.test'));
+            assert(key !== sessionCacheKey(provider, 'http://other.test:8096', 'secret'));
+            assert(key !== sessionCacheKey(provider, 'http://media.test:8096', 'other'));
+        }
+        assert(sessionCacheKey('jellyfin', 'http://media.test:8096', 'secret') !==
+            sessionCacheKey('emby', 'http://media.test:8096', 'secret'));
+    });
+
+    it('requests Jellyfin and Emby posters with the header token only', () => {
+        const thumb = '/Items/item%201/Images/Primary?maxWidth=96&maxHeight=96&tag=tag%201';
+        for (const provider of [jellyfin, emby]) {
+            const request = provider.posterRequest('http://media.test:8096/', 'secret', thumb);
+            assertEqual(request.url, `http://media.test:8096${thumb}`);
+            assertEqual(request.headers['X-Emby-Token'], 'secret');
+            assertEqual(request.headers.Accept, 'image/*');
+            assert(!request.url.includes('secret'));
+            assertEqual(provider.posterRequest(
+                'http://media.test:8096', 'secret', '//evil.test/poster'), null);
+            assertEqual(provider.posterRequest('ftp://media.test', 'secret', thumb), null);
+        }
+        assertEqual(SESSION_ART_TYPES, ['plex', 'jellyfin']);
+    });
+
+    // Jellyfin and Emby ticks are 100 ns units; display seconds may round, but
+    // the progress fraction must come from the raw ticks.
+    it('converts Jellyfin and Emby ticks to seconds and exact progress', () => {
+        for (const [prefix, parse] of [
+            ['jellyfin', parseJellyfinSessions], ['emby', parseEmbySessions],
+        ]) {
+            const movie = parse(fixture(`${prefix}-movie.json`)).sessions[0];
+            assertEqual([movie.duration, movie.position, movie.progress],
+                [5220, 1305, 0.25]);
+            const episode = parse(fixture(`${prefix}-episode.json`)).sessions[0];
+            assertEqual([episode.duration, episode.position, episode.progress],
+                [1800, 900, 0.5]);
+            const track = parse(fixture(`${prefix}-music.json`)).sessions[0];
+            assertEqual([track.duration, track.position], [243, 61]);
+            assertEqual(track.progress, 0.25);
+            assert(track.progress !== 61 / 243,
+                'progress was computed from rounded display seconds');
+            assert(movie.thumb.startsWith('/Items/'));
+            assert(movie.thumb.includes('/Images/Primary?'));
+            assert(movie.thumb.includes('tag='));
+        }
+    });
+
+    it('builds Jellyfin and Emby rows with paused, transcode, and web-client links', () => {
+        for (const [prefix, provider] of [['jellyfin', jellyfin], ['emby', emby]]) {
+            const parse = prefix === 'jellyfin' ? parseJellyfinSessions : parseEmbySessions;
+            const data = parse(fixture(`${prefix}-multiple.json`));
+            const model = sessionsModel(options({
+                media_provider: prefix, url: 'http://media.test:8096',
+                show_users: true, show_art: false,
+            }), data);
+            assertEqual(model.headline, '3');
+            assertEqual(model.headlineDetail, '2 playing · 1 paused');
+            assertEqual(model.rows.map(row => row.label), [
+                'Sintel (2010)',
+                'Example Show · S01E02 · The Beginning',
+                "M83 · Midnight City · Hurry Up, We're Dreaming",
+            ]);
+            assertEqual(model.rows.map(row => row.value),
+                ['Playing', 'Paused', 'Playing']);
+            assertEqual(model.rows[1].detail, 'bob · Bedroom · Direct stream');
+            assertEqual(model.rows[2].detail, 'carol · Phone · Transcode');
+            assertEqual(model.link, provider.activityUrl('http://media.test:8096'));
+            assert(model.rows.every(row => row.link === model.link));
+        }
+    });
+
+    it('hides Jellyfin and Emby user names without mutating cached sessions', () => {
+        for (const [prefix, parse] of [
+            ['jellyfin', parseJellyfinSessions], ['emby', parseEmbySessions],
+        ]) {
+            const data = parse(fixture(`${prefix}-multiple.json`));
+            const shown = sessionsModel(options({
+                media_provider: prefix, url: 'http://media.test:8096', show_users: true,
+            }), data);
+            const hidden = sessionsModel(options({
+                media_provider: prefix, url: 'http://media.test:8096', show_users: false,
+            }), data);
+            assert(JSON.stringify(shown).includes('alice'));
+            for (const user of ['alice', 'bob', 'carol'])
+                assert(!JSON.stringify(hidden).includes(user));
+            assertEqual(data.sessions.map(session => session.user),
+                ['alice', 'bob', 'carol']);
+        }
+    });
+
+    it('skips malformed Jellyfin and Emby entries and bounds large replies', () => {
+        for (const parse of [parseJellyfinSessions, parseEmbySessions]) {
+            const parsed = parse([
+                null, 7, [], 'bad', {UserName: 'idle'},
+                {
+                    Id: 's1', UserName: 'alice',
+                    NowPlayingItem: {Id: 'i1', Name: 'Sintel', Type: 'Movie'},
+                },
+            ]);
+            assertEqual(parsed.sessions.map(session => session.title), ['Sintel']);
+            const many = Array.from({length: MAX_SESSIONS + 10}, (_unused, index) => ({
+                Id: `s${index}`,
+                UserName: 'alice',
+                NowPlayingItem: {Id: `i${index}`, Name: `Title ${index}`, Type: 'Movie'},
+            }));
+            assertEqual(parse(many).sessions.length, MAX_SESSIONS);
+        }
+    });
+
+    it('uses TranscodingInfo only when PlayMethod is absent', () => {
+        const base = {
+            Id: 's', UserName: 'alice',
+            NowPlayingItem: {Id: 'i', Name: 'Sintel', Type: 'Movie'},
+        };
+        assertEqual(parseJellyfinSessions([{
+            ...base, TranscodingInfo: {VideoCodec: 'h264'},
+        }]).sessions[0].decision, 'transcode');
+        assertEqual(parseEmbySessions([{
+            ...base,
+            PlayState: {PlayMethod: 'DirectPlay'},
+            TranscodingInfo: {VideoCodec: 'h264'},
+        }]).sessions[0].decision, 'direct-play');
+        assertEqual(parseEmbySessions([base]).sessions[0].decision, 'unknown');
     });
 
     it('normalizes activity links and rejects unusable server addresses', () => {
@@ -204,6 +352,52 @@ describe('session parsers and model', () => {
         ]);
         assertEqual(model.rows[1].value, 'Paused');
         assertEqual(model.rows[1].detail, 'bob · Bedroom · Direct stream');
+    });
+
+    it('parses Jellyfin and Emby movies, episodes, music, and transcodes', () => {
+        for (const [prefix, parse] of [
+            ['jellyfin', parseJellyfinSessions], ['emby', parseEmbySessions],
+        ]) {
+            const movie = parse(fixture(`${prefix}-movie.json`)).sessions[0];
+            assertEqual([movie.type, movie.title, movie.year, movie.user, movie.player],
+                ['movie', 'Sintel', 2010, 'alice', 'Living Room']);
+            assertEqual([movie.state, movie.progress, movie.decision],
+                ['playing', 0.25, 'direct-play']);
+            const episode = parse(fixture(`${prefix}-episode.json`)).sessions[0];
+            assertEqual([episode.series, episode.season, episode.episode, episode.state],
+                ['Example Show', 1, 2, 'paused']);
+            assertEqual(episode.decision, 'direct-stream');
+            const track = parse(fixture(`${prefix}-music.json`)).sessions[0];
+            assertEqual([track.artist, track.album, track.title],
+                ['M83', "Hurry Up, We're Dreaming", 'Midnight City']);
+            assertEqual(parse(fixture(`${prefix}-multiple.json`)).sessions.length, 3);
+            assertEqual(parse(fixture(`${prefix}-transcode.json`)).sessions[0].decision,
+                'transcode');
+            assertEqual(parse(fixture(`${prefix}-empty.json`)).sessions, []);
+            assertEqual(parse(fixture(`${prefix}-malformed.json`)), null);
+            assertEqual(parse(fixture(`${prefix}-auth-error.json`)), {error: 'auth'});
+        }
+    });
+
+    it('ignores connected clients that are not playing anything', () => {
+        for (const [prefix, parse] of [
+            ['jellyfin', parseJellyfinSessions], ['emby', parseEmbySessions],
+        ]) {
+            const data = parse(fixture(`${prefix}-idle.json`));
+            assertEqual(data.sessions, []);
+            const model = sessionsModel(options({
+                media_provider: prefix, url: 'http://media.test:8096',
+            }), data);
+            assertEqual(model.value, 'Nobody is watching');
+            assertEqual(model.rows, undefined);
+        }
+    });
+
+    it('classifies HTTP-200 problem-details auth replies', () => {
+        assertEqual(parseJellyfinSessions(fixture('jellyfin-auth-problem.json')),
+            {error: 'auth'});
+        assertEqual(parseEmbySessions(fixture('emby-auth-problem.json')),
+            {error: 'auth'});
     });
 
     it('skips malformed entries and bounds large session replies', () => {
@@ -383,6 +577,19 @@ describe('cache identity, redaction, and polling', () => {
         assert(!plexRequest.diagnostic.includes(secret));
     });
 
+    it('redacts X-Emby-Token and X-MediaBrowser-Token diagnostics', () => {
+        assertEqual(redactText('X-Emby-Token: secret\nAccept: application/json'),
+            'X-Emby-Token: REDACTED\nAccept: application/json');
+        assertEqual(redactText('X-MediaBrowser-Token: secret'),
+            'X-MediaBrowser-Token: REDACTED');
+        assertEqual(redactUrl('http://m:8096/Sessions?X-Emby-Token=secret'),
+            'http://m:8096/Sessions?X-Emby-Token=REDACTED');
+        assertEqual(redactBody('{"X-Emby-Token":"secret"}'),
+            '{"X-Emby-Token":"REDACTED"}');
+        assertEqual(redactBody('{"x-mediabrowser-token":"secret"}'),
+            '{"x-mediabrowser-token":"REDACTED"}');
+    });
+
     it('clamps the effective poll interval to 5-60 seconds', () => {
         assertEqual(pollInterval(10), 10);
         assertEqual(pollInterval(0.25), 5);
@@ -457,6 +664,33 @@ describe('B1: poster surfaces trigger a repaint', () => {
         poster = {surface: true};
         scene.update(entry);
         assertEqual(updates, 2, 'loaded poster did not trigger a repaint');
+        scene.destroy();
+    });
+
+    it('attaches poster surfaces for Jellyfin rows too', () => {
+        const parsed = parseJellyfinSessions(fixture('jellyfin-movie.json'));
+        const session = {...parsed.sessions[0], art_path: '/tmp/poster.img'};
+        const widget = newWidget('jellyfin');
+        widget.options = {...widget.options, show_art: true};
+        const data = {sessions: [session], updated_at: 1};
+        let poster = null;
+        let updates = 0;
+        const scene = new Scene({
+            stats: {snapshot: {}},
+            online: {data: () => data},
+            posterArt: () => poster,
+            onUpdate: () => updates++,
+        });
+        scene.setConfig({appearance: {}, widgets: [widget]});
+        const entry = scene.entry(widget.id);
+        scene.update(entry);
+        assertEqual(updates, 1);
+        scene.update(entry);
+        assertEqual(updates, 1, 'unchanged model repainted');
+        poster = {surface: true};
+        scene.update(entry);
+        assertEqual(updates, 2, 'loaded Jellyfin poster did not trigger a repaint');
+        assertEqual(scene.entry(widget.id).model.rows[0].artSurface, poster);
         scene.destroy();
     });
 });
@@ -570,6 +804,61 @@ describe('B3: poster memory and files stay bounded and consistent', () => {
     });
 });
 
+describe('Jellyfin and Emby poster loading', () => {
+    it('downloads with the header token and attaches the cached poster on rebuild', async () => {
+        const dir = tempDir();
+        try {
+            await withoutHostOverrides(async () => {
+                await withEnv('XDG_CACHE_HOME', dir, async () => {
+                    for (const [prefix, provider] of [
+                        ['jellyfin', jellyfin], ['emby', emby],
+                    ]) {
+                        const requests = [];
+                        const {fetch} = fakeFetch((url, request) => {
+                            if (url.endsWith('/Sessions'))
+                                return [200, fixture(`${prefix}-movie.json`)];
+                            if (url.includes('/Items/') && url.includes('/Images/Primary')) {
+                                requests.push({url, options: request});
+                                return [200, new Uint8Array([1, 2, 3])];
+                            }
+                            return [null, new Uint8Array()];
+                        });
+                        const online = new Online(() => {}, {
+                            fetch, secret: () => 'secret',
+                        });
+                        const widget = newWidget('jellyfin');
+                        widget.options = {
+                            ...widget.options,
+                            media_provider: prefix, url: `http://${prefix}.test:8096`,
+                            show_art: true,
+                        };
+                        online.data(widget);
+                        assert(await waitFor(
+                            () => online.data(widget)?.sessions?.length === 1),
+                        `${prefix}: sessions never arrived`);
+                        assert(await waitFor(() => online._posterPaths.size === 1),
+                            `${prefix}: poster was not downloaded`);
+                        const data = online.data(widget);
+                        const thumb = data.sessions[0].thumb;
+                        const expected = posterPath(
+                            provider, `http://${prefix}.test:8096`, thumb);
+                        assertEqual(data.sessions[0].art_path, expected);
+                        assert(GLib.file_test(expected, GLib.FileTest.IS_REGULAR));
+                        assert(requests.length >= 1);
+                        assertEqual(requests[0].options.headers['X-Emby-Token'], 'secret');
+                        assert(!requests[0].url.includes('secret'));
+                        assert(!expected.includes('secret'));
+                        assert(!expected.includes(`${prefix}.test`));
+                        online.destroy();
+                    }
+                });
+            });
+        } finally {
+            removeTree(dir);
+        }
+    });
+});
+
 describe('B4: transient failures keep the last good sessions', () => {
     it('shows stale sessions on a poll failure and auth immediately', async () => {
         await withEnv('WIDGETRY_WEATHER_OFFLINE', null, async () => {
@@ -621,6 +910,64 @@ describe('B4: transient failures keep the last good sessions', () => {
                 assertEqual(afterAuth.sessions, undefined);
                 online.destroy();
             });
+        });
+    });
+
+    it('keeps Jellyfin and Emby sessions through transient failures and clears on auth', async () => {
+        await withoutHostOverrides(async () => {
+            for (const [prefix, parse] of [
+                ['jellyfin', parseJellyfinSessions], ['emby', parseEmbySessions],
+            ]) {
+                let mode = 'ok';
+                const {fetch} = fakeFetch(url => {
+                    if (!url.endsWith('/Sessions'))
+                        return [null, new Uint8Array()];
+                    if (mode === 'ok')
+                        return [200, fixture(`${prefix}-movie.json`)];
+                    if (mode === 'down')
+                        return [null, new Uint8Array()];
+                    if (mode === 'bad')
+                        return [200, fixture(`${prefix}-malformed.json`)];
+                    return [200, fixture(`${prefix}-auth-problem.json`)];
+                });
+                const online = onlineWith(fetch);
+                const widget = newWidget('jellyfin');
+                widget.options = {
+                    ...widget.options,
+                    media_provider: prefix, url: `http://${prefix}.test:8096`,
+                    show_art: false,
+                };
+                online.data(widget);
+                assert(await waitFor(() => online.data(widget)?.sessions?.length === 1),
+                    `${prefix}: initial sessions never arrived`);
+
+                mode = 'down';
+                online.refresh(widget);
+                assert(await waitFor(() => online.data(widget)?.last_error === 'unreachable'),
+                    `${prefix}: transient failure did not keep stale sessions`);
+                const stale = online.data(widget);
+                assertEqual(stale.sessions.length, 1);
+                assertEqual(stale.stale, true);
+                assertEqual(stale.error, undefined);
+                assertEqual(parse(fixture(`${prefix}-movie.json`)).sessions[0].title,
+                    stale.sessions[0].title);
+
+                // A malformed HTTP-200 reply is also transient.
+                mode = 'bad';
+                online.refresh(widget);
+                assert(await waitFor(() => online.data(widget)?.last_error === 'bad-reply'),
+                    `${prefix}: malformed reply did not keep stale sessions`);
+                assertEqual(online.data(widget).sessions.length, 1);
+
+                // Problem-details auth is authoritative and clears last-good.
+                mode = 'auth';
+                online.refresh(widget);
+                assert(await waitFor(() => online.data(widget)?.error === 'auth'),
+                    `${prefix}: problem-details auth did not surface`);
+                const auth = online.data(widget);
+                assertEqual(auth.sessions, undefined);
+                online.destroy();
+            }
         });
     });
 });
@@ -695,5 +1042,123 @@ describe('per-widget settings and secret isolation', () => {
             assertEqual(tautulliData.sessions[0].user, 'alice');
             online.destroy();
         });
+    });
+
+    it('keeps Jellyfin and Emby widgets on their own provider, secret, and cache key', async () => {
+        await withoutHostOverrides(async () => {
+            const bindings = [];
+            const requests = [];
+            const {fetch} = fakeFetch((url, request) => {
+                requests.push({url, options: request});
+                if (url.includes('jellyfin.test'))
+                    return [200, fixture('jellyfin-multiple.json')];
+                if (url.includes('emby.test'))
+                    return [200, fixture('emby-multiple.json')];
+                return [null, new Uint8Array()];
+            });
+            const online = new Online(() => {}, {
+                fetch,
+                secret: (id, name, bound) => {
+                    bindings.push([id, name, bound]);
+                    if (bound === 'jellyfin|http://jellyfin.test:8096')
+                        return 'jellyfin-secret';
+                    if (bound === 'emby|http://emby.test:8096')
+                        return 'emby-secret';
+                    return '';
+                },
+            });
+            const jellyfinWidget = newWidget('jellyfin');
+            jellyfinWidget.options = {
+                ...jellyfinWidget.options,
+                media_provider: 'jellyfin', url: 'http://jellyfin.test:8096',
+                show_users: true, show_art: false,
+            };
+            const embyWidget = newWidget('jellyfin');
+            embyWidget.options = {
+                ...embyWidget.options,
+                media_provider: 'emby', url: 'http://emby.test:8096',
+                show_users: false, show_art: false,
+            };
+            online.data(jellyfinWidget);
+            online.data(embyWidget);
+            assert(await waitFor(() => online._sessionGood.size === 2),
+                'both Jellyfin/Emby fetches did not complete');
+            const jellyfinData = online.data(jellyfinWidget);
+            const embyData = online.data(embyWidget);
+            assertEqual(jellyfinData.provider, 'jellyfin');
+            assertEqual(embyData.provider, 'emby');
+            assertEqual(jellyfinData.sessions[0].title, 'Sintel');
+            assertEqual(embyData.sessions[0].title, 'Sintel');
+
+            const jellyfinRequest = requests.find(request =>
+                request.url.includes('jellyfin.test'));
+            const embyRequest = requests.find(request =>
+                request.url.includes('emby.test'));
+            assertEqual(jellyfinRequest.options.headers['X-Emby-Token'],
+                'jellyfin-secret');
+            assertEqual(embyRequest.options.headers['X-Emby-Token'], 'emby-secret');
+            assertEqual(jellyfinRequest.options.allowedHosts, ['jellyfin.test:8096']);
+            assertEqual(embyRequest.options.allowedHosts, ['emby.test:8096']);
+            assert(!jellyfinRequest.url.includes('jellyfin-secret'));
+            assert(!embyRequest.url.includes('emby-secret'));
+
+            assert(bindings.some(([id, name, bound]) => id === jellyfinWidget.id &&
+                name === 'token' && bound === 'jellyfin|http://jellyfin.test:8096'));
+            assert(bindings.some(([id, name, bound]) => id === embyWidget.id &&
+                name === 'token' && bound === 'emby|http://emby.test:8096'));
+
+            const jellyfinKey = online._keys.get(jellyfinWidget.id);
+            const embyKey = online._keys.get(embyWidget.id);
+            assert(jellyfinKey.startsWith('sessions:jellyfin:'));
+            assert(embyKey.startsWith('sessions:emby:'));
+            assert(jellyfinKey !== embyKey);
+            assert(!jellyfinKey.includes('jellyfin-secret'));
+            assert(!embyKey.includes('emby-secret'));
+            assert(!jellyfinKey.includes('jellyfin.test'));
+            assert(!embyKey.includes('emby.test'));
+
+            // Models use their own provider link and display options, and the
+            // cached sessions keep their raw user names.
+            const jellyfinModel = sessionsModel(jellyfinWidget.options, jellyfinData);
+            const embyModel = sessionsModel(embyWidget.options, embyData);
+            assertEqual(jellyfinModel.link,
+                'http://jellyfin.test:8096/web/index.html#!/home');
+            assertEqual(embyModel.link,
+                'http://emby.test:8096/web/index.html#!/home.html');
+            assert(JSON.stringify(jellyfinModel).includes('alice'));
+            assert(!JSON.stringify(embyModel).includes('alice'));
+            assert(!JSON.stringify(embyModel).includes('bob'));
+            assert(!JSON.stringify(embyModel).includes('carol'));
+            assertEqual(embyData.sessions[0].user, 'alice');
+            online.destroy();
+        });
+    });
+
+    it('rebinds Jellyfin and Emby secrets when the source or address changes', () => {
+        const bindings = [];
+        const online = new Online(() => {}, {
+            fetch: () => Promise.resolve([null, new Uint8Array()]),
+            secret: (id, name, bound) => {
+                bindings.push([id, name, bound]);
+                return '';
+            },
+        });
+        online._get = () => null;
+        const widget = newWidget('jellyfin');
+        widget.options = {
+            ...widget.options,
+            media_provider: 'jellyfin', url: 'http://media.test:8096',
+        };
+        online.data(widget);
+        widget.options = {...widget.options, media_provider: 'emby'};
+        online.data(widget);
+        widget.options = {...widget.options, url: 'http://other.test:8096'};
+        online.data(widget);
+        assertEqual(bindings, [
+            [widget.id, 'token', 'jellyfin|http://media.test:8096'],
+            [widget.id, 'token', 'emby|http://media.test:8096'],
+            [widget.id, 'token', 'emby|http://other.test:8096'],
+        ]);
+        online.destroy();
     });
 });

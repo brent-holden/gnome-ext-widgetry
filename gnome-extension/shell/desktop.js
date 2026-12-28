@@ -39,6 +39,7 @@ import {
     MIN_WIDGET_GAP, Scene, cardOrigin, clearMargins, gravitySnap, keepApartGroup,
     nearestAnchor, placeCard, resizeWidget, stackPlacements, stackRects,
 } from '../lib/scene.js';
+import {SESSION_ART_TYPES} from '../lib/sessions.js';
 import {DiskReader, GpuReader, StatsProvider, roundHalfEven} from '../lib/stats.js';
 import {WeatherService} from '../lib/weather.js';
 import {ShellCalendar} from './calendar.js';
@@ -115,7 +116,10 @@ export class Desktop {
             onDomains: (widget, entries) => this._observeDomains(widget, entries),
         });
         this._art = new ArtLoader(() => this._refreshType('now_playing'));
-        this._posterArt = new ArtLoader(() => this._refreshType('plex'), {size: 96, maxCached: 64});
+        this._posterArt = new ArtLoader(() => {
+            for (const type of SESSION_ART_TYPES)
+                this._refreshType(type);
+        }, {size: 96, maxCached: 64});
         this._photoArt = new ArtLoader(() => {
             this._refreshType('photo');
             this._refreshType('radar');

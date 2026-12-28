@@ -171,6 +171,14 @@ export const WIDGET_DEFAULTS = {
             show_users: true, show_art: true,
         },
     },
+    jellyfin: {
+        title: 'Jellyfin / Emby',
+        refresh: 10,
+        options: {
+            media_provider: 'jellyfin', url: 'http://127.0.0.1:8096',
+            show_users: true, show_art: true,
+        },
+    },
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -262,7 +270,7 @@ export const WIDGET_TYPES = [
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole',
     'syncthing', 'email', 'packages', 'tasks', 'backup', 'pomodoro',
     'clipboard', 'photo', 'plugin', 'radar', 'alerts', 'tides',
-    'countdown', 'trash', 'domains', 'plex',
+    'countdown', 'trash', 'domains', 'plex', 'jellyfin',
 ];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
 export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
@@ -540,7 +548,7 @@ const OPTION_CHOICES = {
     index: ['us', 'european'],
     league: ['nfl', 'ncaaf', 'nba', 'wnba', 'ncaab', 'mlb', 'nhl', 'mls', 'epl'],
     provider: ['mbta', 'tfl', 'transitous'],
-    media_provider: ['plex', 'tautulli'],
+    media_provider: ['plex', 'tautulli', 'jellyfin', 'emby'],
     area: ['local', 'regional', 'wide'],
     basemap: ['dark', 'light'],
 };

@@ -1,0 +1,30 @@
+[
+  {
+    "Id": "emby-idle-session-1",
+    "UserId": "emby-user-1",
+    "UserName": "alice",
+    "Client": "Emby Web",
+    "DeviceName": "Living Room",
+    "DeviceId": "emby-device-1",
+    "PlayState": {
+      "IsPaused": false,
+      "PlayMethod": "DirectPlay"
+    }
+  },
+  {
+    "Id": "emby-idle-session-2",
+    "UserId": "emby-user-2",
+    "UserName": "bob",
+    "Client": "Emby Mobile",
+    "DeviceName": "Phone",
+    "DeviceId": "emby-device-2",
+    "PlayState": {
+      "IsPaused": false
+    },
+    "NowViewingItem": {
+      "Id": "emby-library-1",
+      "Name": "Movies",
+      "Type": "CollectionFolder"
+    }
+  }
+]

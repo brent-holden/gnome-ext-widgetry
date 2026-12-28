@@ -1,0 +1,24 @@
+[
+  {
+    "Id": "emby-session-movie-1",
+    "UserId": "emby-user-1",
+    "UserName": "alice",
+    "Client": "Emby Web",
+    "DeviceName": "Living Room",
+    "DeviceId": "emby-device-1",
+    "ApplicationVersion": "4.8.0",
+    "PlayState": {
+      "PositionTicks": 13050000000,
+      "IsPaused": false,
+      "PlayMethod": "DirectPlay"
+    },
+    "NowPlayingItem": {
+      "Id": "emby-item-movie-1",
+      "Name": "Sintel",
+      "Type": "Movie",
+      "ProductionYear": 2010,
+      "RunTimeTicks": 52200000000,
+      "ImageTags": {"Primary": "emby-movie-tag"}
+    }
+  }
+]

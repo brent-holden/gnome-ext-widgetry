@@ -10,7 +10,7 @@ and human review (see "What remains blocked").
   exactly `scripts/extension-files.txt` (asserted by `tests/zip_check.sh`):
   no `cli/`, tests, schemas, caches or dotfiles.
 - `metadata.json`: UUID `widgetry@brent-holden.github.io`, `shell-version`
-  46-51, `version` 27, `version-name` "1.8.0", project URL. No
+  46-51, `version` 28, `version-name` "1.9.0", project URL. No
   `session-modes` (disabled on the lock screen) and no `settings-schema`.
   EGO assigns its own `version` integer on upload; `version-name` is what
   users see.
@@ -127,6 +127,20 @@ GNOME's screenshot tool.
   posters are fetched again. User names can be hidden. Clicking opens Plex Web
   Activity or Tautulli Home/Activity. Live Plex/Tautulli validation is deferred
   and is not claimed.
+- **Jellyfin / Emby activity.** The optional Jellyfin/Emby card sends the
+  configured server address and the user's API key (in the `X-Emby-Token`
+  header) to that server's `/Sessions`. The key is stored in
+  `~/.local/state/widgetry/credentials.json` (0600), bound to the selected
+  source and exact configured server address, and is never written to
+  config.json, logs, diagnostics, cache names, or card data. Requests are
+  pinned to the configured host and poll every 5-60 seconds (default 10). A
+  transient poll failure keeps the last good sessions with a stale marker;
+  auth/configuration errors replace them. Optional poster images are fetched
+  from the same server's `/Items/<id>/Images/Primary` endpoint with the header
+  token and cached under `$XDG_CACHE_HOME/widgetry/posters` with SHA-256
+  filenames, bounded to 40 files/32 MiB. User names can be hidden. Clicking
+  opens the Jellyfin or Emby web client. Live Jellyfin/Emby validation is
+  deferred and is not claimed.
 - **Local countdowns and collection schedules.** Countdown events and Trash
   rules/exceptions are stored in `config.json` as validated JSON lines and
   never leave the machine. Trash can also read a municipal ICS **file** chosen
@@ -181,8 +195,8 @@ GNOME's screenshot tool.
     (`https://fedoramagazine.org/feed/`), which it fetches until the user
     changes the list; otherwise each feed address the user entered.
 - **User-addressed widgets** (server status, email over IMAP/TLS, GitHub,
-  Home Assistant, Pi-hole, Syncthing, Plex/Tautulli) contact only the address
-  or account the user configured. Secrets live in
+  Home Assistant, Pi-hole, Syncthing, Plex/Tautulli, Jellyfin/Emby) contact only
+  the address or account the user configured. Secrets live in
   `~/.local/state/widgetry/credentials.json` (0600) and are withheld if the
   widget's address changes.
 - **Calendar.** Reads GNOME Shell's own calendar event source; a copy of the
@@ -218,7 +232,7 @@ that read like LLM prompts. The author must be able to explain every line.
 Fixed (low-risk):
 
 - `metadata.json` description no longer points at "the Widgetry app";
-  `version` 27, `version-name` "1.8.0".
+  `version` 28, `version-name` "1.9.0".
 - Removed the CLI, the Python editor, packaging, and layout/Conky import; the
   extension is self-contained.
 - Comments in `extension.js`, `lib/approvals.js`, `lib/online.js` no longer

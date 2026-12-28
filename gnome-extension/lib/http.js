@@ -47,11 +47,12 @@ export function redactText(value, secrets = []) {
         }
     }
     return text
-        .replace(/(^|[?&])((?:apikey|api_key|x-plex-token|token|auth|password)=)[^&#]*/gi,
+        .replace(/(^|[?&])((?:apikey|api_key|x-plex-token|x-emby-token|x-mediabrowser-token|token|auth|password)=)[^&#]*/gi,
             `$1$2${REDACTED}`)
-        .replace(/("(?:apikey|api_key|x-plex-token|token|auth|password)"\s*:\s*")[^"]*/gi,
+        .replace(/("(?:apikey|api_key|x-plex-token|x-emby-token|x-mediabrowser-token|token|auth|password)"\s*:\s*")[^"]*/gi,
             `$1${REDACTED}`)
-        .replace(/((?:x-plex-token|authorization)\s*:\s*)[^\r\n]+/gi, `$1${REDACTED}`);
+        .replace(/((?:x-plex-token|x-emby-token|x-mediabrowser-token|authorization)\s*:\s*)[^\r\n]+/gi,
+            `$1${REDACTED}`);
 }
 
 export function redactUrl(url, secrets = []) {

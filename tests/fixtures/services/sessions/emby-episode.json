@@ -1,0 +1,26 @@
+[
+  {
+    "Id": "emby-session-episode-1",
+    "UserId": "emby-user-2",
+    "UserName": "bob",
+    "Client": "Emby Web",
+    "DeviceName": "Bedroom",
+    "DeviceId": "emby-device-2",
+    "ApplicationVersion": "4.8.0",
+    "PlayState": {
+      "PositionTicks": 9000000000,
+      "IsPaused": true,
+      "PlayMethod": "DirectStream"
+    },
+    "NowPlayingItem": {
+      "Id": "emby-item-episode-1",
+      "Name": "The Beginning",
+      "Type": "Episode",
+      "SeriesName": "Example Show",
+      "ParentIndexNumber": 1,
+      "IndexNumber": 2,
+      "RunTimeTicks": 18000000000,
+      "ImageTags": {"Primary": "emby-episode-tag"}
+    }
+  }
+]

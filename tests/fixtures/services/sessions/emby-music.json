@@ -1,0 +1,26 @@
+[
+  {
+    "Id": "emby-session-music-1",
+    "UserId": "emby-user-3",
+    "UserName": "carol",
+    "Client": "Emby Mobile",
+    "DeviceName": "Phone",
+    "DeviceId": "emby-device-3",
+    "ApplicationVersion": "4.8.0",
+    "PlayState": {
+      "PositionTicks": 607500000,
+      "IsPaused": false,
+      "PlayMethod": "DirectPlay"
+    },
+    "NowPlayingItem": {
+      "Id": "emby-item-track-1",
+      "Name": "Midnight City",
+      "Type": "Audio",
+      "Artists": ["M83"],
+      "AlbumArtist": "M83",
+      "Album": "Hurry Up, We're Dreaming",
+      "RunTimeTicks": 2430000000,
+      "ImageTags": {"Primary": "emby-track-tag"}
+    }
+  }
+]

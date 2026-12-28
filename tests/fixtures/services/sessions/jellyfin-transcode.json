@@ -1,0 +1,30 @@
+[
+  {
+    "Id": "session-transcode-1",
+    "UserId": "user-1",
+    "UserName": "alice",
+    "Client": "Jellyfin Web",
+    "DeviceName": "Living Room",
+    "DeviceId": "device-1",
+    "PlayState": {
+      "PositionTicks": 6525000000,
+      "IsPaused": false,
+      "PlayMethod": "Transcode"
+    },
+    "TranscodingInfo": {
+      "IsVideoDirect": false,
+      "IsAudioDirect": true,
+      "VideoCodec": "h264",
+      "AudioCodec": "aac",
+      "TranscodeReasons": ["ContainerNotSupported"]
+    },
+    "NowPlayingItem": {
+      "Id": "item-movie-2",
+      "Name": "Sintel",
+      "Type": "Movie",
+      "ProductionYear": 2010,
+      "RunTimeTicks": 52200000000,
+      "ImageTags": {"Primary": "movie-tag"}
+    }
+  }
+]

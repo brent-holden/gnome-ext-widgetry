@@ -1,0 +1,24 @@
+[
+  {
+    "Id": "session-movie-1",
+    "UserId": "user-1",
+    "UserName": "alice",
+    "Client": "Jellyfin Web",
+    "DeviceName": "Living Room",
+    "DeviceId": "device-1",
+    "ApplicationVersion": "10.9.0",
+    "PlayState": {
+      "PositionTicks": 13050000000,
+      "IsPaused": false,
+      "PlayMethod": "DirectPlay"
+    },
+    "NowPlayingItem": {
+      "Id": "item-movie-1",
+      "Name": "Sintel",
+      "Type": "Movie",
+      "ProductionYear": 2010,
+      "RunTimeTicks": 52200000000,
+      "ImageTags": {"Primary": "movie-tag"}
+    }
+  }
+]

@@ -75,6 +75,8 @@ export const WIDGET_TYPES = {
     trash: ['Trash', 'Collection days from local rules or a calendar file', 'user-trash-symbolic'],
     domains: ['Domains', 'Registration and TLS certificate expiry for your sites', 'network-server-symbolic'],
     plex: ['Plex', 'Who is watching on your Plex or Tautulli server', 'video-display-symbolic'],
+    jellyfin: ['Jellyfin / Emby', 'Who is watching on your Jellyfin or Emby server',
+        'video-display-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -476,6 +478,23 @@ export const OPTION_SPEC = {
             {key: 'url', kind: 'text', label: 'Server address',
                 invalid: 'Enter an address such as http://127.0.0.1:32400'},
             {key: 'token', keys: [], kind: 'secret', label: 'Plex token / Tautulli API key',
+                bind: ['media_provider', 'url']},
+            {key: 'show_users', kind: 'switch', label: 'Show user names'},
+            {key: 'show_art', kind: 'switch', label: 'Poster art'},
+        ],
+    },
+    jellyfin: {
+        description: 'Shows who is watching on your Jellyfin or Emby server. ' +
+            'Both use the server URL and an X-Emby-Token header. The token is kept ' +
+            'in ~/.local/state/widgetry and is only sent to the source and address ' +
+            'it was entered for. The card refreshes every 10 seconds by default ' +
+            '(5-60 seconds). Optional posters are cached locally.',
+        rows: [
+            {key: 'media_provider', kind: 'choice', label: 'Source',
+                choices: [['jellyfin', 'Jellyfin'], ['emby', 'Emby']]},
+            {key: 'url', kind: 'text', label: 'Server address',
+                invalid: 'Enter an address such as http://127.0.0.1:8096'},
+            {key: 'token', keys: [], kind: 'secret', label: 'Jellyfin / Emby API key',
                 bind: ['media_provider', 'url']},
             {key: 'show_users', kind: 'switch', label: 'Show user names'},
             {key: 'show_art', kind: 'switch', label: 'Poster art'},

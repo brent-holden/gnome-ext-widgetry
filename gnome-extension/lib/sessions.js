@@ -1,16 +1,17 @@
-// Plex and Tautulli now-playing providers, their shared session model, and
-// the bounded poster cache.
+// Plex, Tautulli, Jellyfin, and Emby now-playing providers, their shared
+// session model, and the bounded poster cache.
 //
 // A provider is a plain object, like weatherproviders.js:
 //   { id, name, secretName,
 //     sessionsUrl(base, secret), headers(secret), request(base, secret),
 //     parse(payload), activityUrl(base), posterRequest(base, secret, thumb) }
 //
-// Plex authenticates with the X-Plex-Token header, so its token never appears
-// in the request URL. Tautulli's API requires apikey in the query string: the
-// key is on the wire, but request.diagnostic redacts it and the cache identity
-// uses only a fingerprint. Both providers normalize to the same session shape
-// so phase 6b (Jellyfin/Emby) can reuse this model and renderer path.
+// Plex authenticates with the X-Plex-Token header, and Jellyfin/Emby use the
+// X-Emby-Token header, so those tokens never appear in the request URL.
+// Tautulli's API requires apikey in the query string: the key is on the wire,
+// but request.diagnostic redacts it and the cache identity uses only a
+// fingerprint. All four providers normalize to the same session shape so the
+// card, model, and renderer path are shared.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -28,6 +29,10 @@ export const MAX_POSTERS = 12;
 export const MAX_POSTER_BYTES = 2 * 1024 * 1024;
 export const POSTER_CACHE_FILES = 40;
 export const POSTER_CACHE_BYTES = 32 * 1024 * 1024;
+// Widget types whose rows can carry provider poster art. Both use the shared
+// sessions model/renderer path; the desktop and prefs refresh these types
+// when a poster finishes decoding.
+export const SESSION_ART_TYPES = ['plex', 'jellyfin'];
 
 // The effective poll interval for the generic per-widget refresh field.
 export function pollInterval(refresh) {
@@ -38,7 +43,7 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const clean = (value, maximum = 300) => (typeof value === 'string' || typeof value === 'number'
     ? String(value).replace(/\s+/g, ' ').trim().slice(0, maximum) : '');
 
-function decoded(payload) {
+function decodedValue(payload) {
     let data = payload;
     try {
         if (typeof data === 'string')
@@ -46,8 +51,13 @@ function decoded(payload) {
         else if (data instanceof Uint8Array)
             data = JSON.parse(new TextDecoder().decode(data));
     } catch (_error) {
-        return null;
+        return undefined;
     }
+    return data;
+}
+
+function decoded(payload) {
+    const data = decodedValue(payload);
     return data && typeof data === 'object' && !Array.isArray(data) ? data : null;
 }
 
@@ -67,6 +77,21 @@ function integer(value) {
 function milliseconds(value) {
     const parsed = number(value);
     return parsed === null ? null : Math.max(0, Math.round(parsed / 1000));
+}
+
+// Jellyfin and Emby report RunTimeTicks/PositionTicks in 100 ns units.
+function ticks(value) {
+    const parsed = number(value);
+    return parsed === null ? null : Math.max(0, Math.round(parsed / 10000000));
+}
+
+function encoded(value) {
+    try {
+        return encodeURIComponent(value);
+    } catch (_error) {
+        // A lone surrogate cannot be sent in a URL; treat it as no value.
+        return '';
+    }
 }
 
 function percentFraction(value) {
@@ -246,6 +271,130 @@ export function parseTautulliActivity(payload) {
     return {sessions, stream_count: integer(body.stream_count) ?? sessions.length};
 }
 
+// -- Jellyfin / Emby --------------------------------------------------------
+//
+// Both servers expose /Sessions with the same shape: an array of session
+// objects containing UserName, Client/DeviceName, PlayState and
+// NowPlayingItem. Playback positions and runtimes are 100 ns ticks.
+
+function mediaType(value) {
+    const type = clean(value, 30).toLowerCase();
+    if (type === 'audio' || type === 'audiobook')
+        return 'track';
+    if (type === 'tvchannel' || type === 'livetv')
+        return 'live';
+    return type || 'unknown';
+}
+
+function mediaDecision(item) {
+    const method = clean(item.PlayState?.PlayMethod, 40).toLowerCase();
+    if (method === 'transcode')
+        return 'transcode';
+    if (method === 'directstream')
+        return 'direct-stream';
+    if (method === 'directplay')
+        return 'direct-play';
+    // TranscodingInfo is only present while the server is transcoding.
+    if (item.TranscodingInfo && typeof item.TranscodingInfo === 'object' &&
+        !Array.isArray(item.TranscodingInfo))
+        return 'transcode';
+    return 'unknown';
+}
+
+function mediaThumb(item) {
+    const id = clean(item.Id, 120);
+    const tag = clean(item.ImageTags?.Primary, 120);
+    if (id && tag) {
+        return posterPathOf(`/Items/${encoded(id)}/Images/Primary` +
+            `?maxWidth=96&maxHeight=96&tag=${encoded(tag)}`);
+    }
+    // Music often has no track image; fall back to the album cover.
+    const albumId = clean(item.AlbumId, 120);
+    const albumTag = clean(item.AlbumPrimaryImageTag, 120);
+    if (albumId && albumTag) {
+        return posterPathOf(`/Items/${encoded(albumId)}/Images/Primary` +
+            `?maxWidth=96&maxHeight=96&tag=${encoded(albumTag)}`);
+    }
+    return '';
+}
+
+function mediaSession(item, index) {
+    const now = item.NowPlayingItem && typeof item.NowPlayingItem === 'object' &&
+        !Array.isArray(item.NowPlayingItem) ? item.NowPlayingItem : {};
+    const play = item.PlayState && typeof item.PlayState === 'object' &&
+        !Array.isArray(item.PlayState) ? item.PlayState : {};
+    const type = mediaType(now.Type);
+    const artists = Array.isArray(now.Artists) ? now.Artists : [];
+    const artist = clean(artists[0]) || clean(now.AlbumArtist);
+    const session = {
+        id: clean(item.Id ?? item.DeviceId ?? index, 80),
+        type,
+        title: clean(now.Name) || 'Unknown title',
+        year: integer(now.ProductionYear),
+        series: type === 'episode' ? clean(now.SeriesName) : '',
+        season: type === 'episode' ? integer(now.ParentIndexNumber) : null,
+        episode: type === 'episode' ? integer(now.IndexNumber) : null,
+        artist: type === 'track' ? artist : '',
+        album: type === 'track' ? clean(now.Album) : '',
+        user: clean(item.UserName),
+        player: clean(item.DeviceName) || clean(item.Client),
+        state: play.IsPaused === true ? 'paused' : 'playing',
+        duration: ticks(now.RunTimeTicks),
+        position: ticks(play.PositionTicks),
+        decision: mediaDecision(item),
+        thumb: mediaThumb(now),
+    };
+    // Use the raw ticks for the fraction; rounding the display seconds first
+    // would turn 60.75/243 into 61/243.
+    session.progress = progressOf(
+        number(play.PositionTicks), number(now.RunTimeTicks), null);
+    return session;
+}
+
+// Jellyfin/Emby list connected clients even when nothing is playing. Those
+// entries have no NowPlayingItem (or only a NowViewingItem), so they must not
+// become "Unknown title" playing rows or suppress the empty state.
+function hasNowPlaying(item) {
+    const now = item.NowPlayingItem;
+    if (!now || typeof now !== 'object' || Array.isArray(now))
+        return false;
+    return Boolean(clean(now.Id, 120) || clean(now.Name) || clean(now.Type, 30));
+}
+
+// A normal reply is an array. Some reverse proxies answer HTTP 200 with an
+// error object instead, so recognize the auth-shaped ones rather than calling
+// them an unexpected reply; everything else malformed is a bad reply.
+export function parseMediaSessions(payload) {
+    const data = decodedValue(payload);
+    if (Array.isArray(data)) {
+        const sessions = [];
+        for (const [index, item] of data.slice(0, MAX_SESSIONS).entries()) {
+            if (!item || typeof item !== 'object' || Array.isArray(item))
+                continue;
+            if (!hasNowPlaying(item))
+                continue;
+            sessions.push(mediaSession(item, index));
+        }
+        return {sessions};
+    }
+    if (data && typeof data === 'object') {
+        const status = Number(data.status ?? data.Status ?? data.statusCode);
+        const message = [
+            data.error, data.message, data.Message, data.ErrorCode,
+            data.errorCode, data.title, data.detail, data.Detail,
+        ].filter(value => typeof value === 'string' || typeof value === 'number')
+            .join(' ');
+        if (status === 401 || status === 403 ||
+            /unauthori|forbidden|invalid.*(?:token|key)|api[\s_-]?key|access[\s_-]?token|authentic/i
+                .test(message))
+            return {error: 'auth'};
+    }
+    return null;
+}
+
+export const parseJellyfinSessions = parseMediaSessions;
+export const parseEmbySessions = parseMediaSessions;
+
 // -- Provider objects ------------------------------------------------------
 
 export const plex = {
@@ -327,7 +476,74 @@ export const tautulli = {
     },
 };
 
-export const SESSION_PROVIDERS = [plex, tautulli];
+function mediaHeaders(token) {
+    return {Accept: 'application/json', 'X-Emby-Token': token};
+}
+
+function mediaPosterRequest(base, token, thumb) {
+    const root = serverBase(base);
+    const path = posterPathOf(thumb);
+    if (!root || !path)
+        return null;
+    return {
+        url: `${root}${path}`,
+        headers: {Accept: 'image/*', 'X-Emby-Token': token},
+    };
+}
+
+export const jellyfin = {
+    id: 'jellyfin',
+    name: 'Jellyfin',
+    secretName: 'api_key',
+    sessionsUrl(base) {
+        return `${serverBase(base)}/Sessions`;
+    },
+    headers: mediaHeaders,
+    request(base, token) {
+        const url = jellyfin.sessionsUrl(base);
+        return {
+            url,
+            method: 'GET',
+            headers: jellyfin.headers(token),
+            body: null,
+            // The token is a header, not a URL; keep it out of diagnostics too.
+            diagnostic: redactUrl(url, [token]),
+        };
+    },
+    parse: parseJellyfinSessions,
+    activityUrl(base) {
+        return `${serverBase(base)}/web/index.html#!/home`;
+    },
+    posterRequest: mediaPosterRequest,
+};
+
+export const emby = {
+    id: 'emby',
+    name: 'Emby',
+    secretName: 'api_key',
+    sessionsUrl(base) {
+        return `${serverBase(base)}/Sessions`;
+    },
+    headers: mediaHeaders,
+    request(base, token) {
+        const url = emby.sessionsUrl(base);
+        return {
+            url,
+            method: 'GET',
+            headers: emby.headers(token),
+            body: null,
+            // The token is a header, not a URL; keep it out of diagnostics too.
+            diagnostic: redactUrl(url, [token]),
+        };
+    },
+    parse: parseEmbySessions,
+    activityUrl(base) {
+        return `${serverBase(base)}/web/index.html#!/home.html`;
+    },
+    posterRequest: mediaPosterRequest,
+};
+
+export const SESSION_PROVIDERS = [plex, tautulli, jellyfin, emby];
 
 export function providerFor(id) {
     return SESSION_PROVIDERS.find(provider => provider.id === id) ?? plex;
@@ -582,6 +798,8 @@ export function serverHost(base) {
 export const PROVIDERS = SESSION_PROVIDERS;
 export const parsePlex = parsePlexSessions;
 export const parseTautulli = parseTautulliActivity;
+export const parseJellyfin = parseJellyfinSessions;
+export const parseEmby = parseEmbySessions;
 export const buildSessionsModel = sessionsModel;
 
 // Redaction is exported here too so diagnostics and tests have one import.

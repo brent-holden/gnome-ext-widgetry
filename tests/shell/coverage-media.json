@@ -25,6 +25,24 @@
     "show_users": true,
     "show_art": true
    }
+  },
+  {
+   "id": "cov-jellyfin",
+   "type": "jellyfin",
+   "title": "Jellyfin / Emby",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 316,
+   "y": 16,
+   "width": 250,
+   "refresh": 10,
+   "enabled": true,
+   "options": {
+    "media_provider": "jellyfin",
+    "url": "http://127.0.0.1:8096",
+    "show_users": true,
+    "show_art": true
+   }
   }
  ]
 }

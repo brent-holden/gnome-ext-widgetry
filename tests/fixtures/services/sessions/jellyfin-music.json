@@ -1,0 +1,26 @@
+[
+  {
+    "Id": "session-music-1",
+    "UserId": "user-3",
+    "UserName": "carol",
+    "Client": "Jellyfin Mobile",
+    "DeviceName": "Phone",
+    "DeviceId": "device-3",
+    "ApplicationVersion": "10.9.0",
+    "PlayState": {
+      "PositionTicks": 607500000,
+      "IsPaused": false,
+      "PlayMethod": "DirectPlay"
+    },
+    "NowPlayingItem": {
+      "Id": "item-track-1",
+      "Name": "Midnight City",
+      "Type": "Audio",
+      "Artists": ["M83"],
+      "AlbumArtist": "M83",
+      "Album": "Hurry Up, We're Dreaming",
+      "RunTimeTicks": 2430000000,
+      "ImageTags": {"Primary": "track-tag"}
+    }
+  }
+]
