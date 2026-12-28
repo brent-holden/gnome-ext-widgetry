@@ -2,7 +2,7 @@
 # Install Widgetry as a per-user GNOME Shell extension. No sudo, no Flatpak,
 # no package manager: just the extension zip from the latest GitHub release.
 #
-#   curl -fsSL https://brent-holden.github.io/widgetry/install.sh | bash
+#   curl -fsSL https://brent-holden.github.io/gnome-ext-widgetry/install.sh | bash
 #
 # Options:
 #   --uninstall   remove the extension (your configuration is kept)
@@ -13,7 +13,7 @@ set -euo pipefail
 
 UUID='widgetry@brent-holden.github.io'
 ZIP_NAME="$UUID.shell-extension.zip"
-URL="${WIDGETRY_ZIP_URL:-https://github.com/brent-holden/widgetry/releases/latest/download/$ZIP_NAME}"
+URL="${WIDGETRY_ZIP_URL:-https://github.com/brent-holden/gnome-ext-widgetry/releases/latest/download/$ZIP_NAME}"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 TARGET="$DATA_HOME/gnome-shell/extensions/$UUID"
 
@@ -23,7 +23,7 @@ fail() { printf 'widgetry: %s\n' "$*" >&2; exit 1; }
 usage() {
     sed -n '2,13p' "$0" 2>/dev/null || cat <<'EOF'
 Install Widgetry as a per-user GNOME Shell extension:
-  curl -fsSL https://brent-holden.github.io/widgetry/install.sh | bash
+  curl -fsSL https://brent-holden.github.io/gnome-ext-widgetry/install.sh | bash
 Use --uninstall to remove it (configuration is kept).
 EOF
 }
