@@ -24,7 +24,7 @@ export const LIVE_TYPES = new Set([
     'stocks', 'rss', 'server_status', 'air_quality', 'sports', 'iss', 'stargazing',
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole', 'syncthing', 'email',
     'packages', 'tasks', 'backup', 'pomodoro', 'clipboard', 'photo', 'plugin',
-    'radar', 'alerts', 'tides', 'countdown', 'trash', 'domains', 'plex',
+    'radar', 'alerts', 'tides', 'countdown', 'trash', 'domains', 'plex', 'jellyfin',
 ]);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MINUS = '−';
@@ -1048,6 +1048,9 @@ const BUILDERS = {
     },
 
     plex(options, now, data, _clockFormat) {
+        return sessionsModel(options, data, now);
+    },
+    jellyfin(options, now, data, _clockFormat) {
         return sessionsModel(options, data, now);
     },
 };

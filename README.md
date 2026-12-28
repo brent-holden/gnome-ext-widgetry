@@ -87,7 +87,7 @@ mockup.
 
 ## What it can show
 
-Fifty-four widgets, plus community plugins:
+Fifty-five widgets, plus community plugins:
 
 ![Eleven more widgets on GNOME Shell 51](docs/more-widgets-dark.jpg)
 
@@ -190,6 +190,8 @@ Fifty-four widgets, plus community plugins:
 - Plex: who is watching on your Plex Media Server or Tautulli, with movie,
   episode, and music labels, user/player, play/pause, progress, and direct
   play, direct stream, or transcode; optional poster art and user-name hiding
+- Jellyfin / Emby: the same read-only activity card for your Jellyfin or Emby
+  server, using `/Sessions` and an `X-Emby-Token` header
 
 Tokens and passwords for these are entered in Settings and stored in
 `~/.local/state/widgetry/credentials.json` (readable only by you), never in
@@ -360,6 +362,7 @@ the online and account widgets below is read on this computer.
 | Pi-hole | Your Pi-hole's API | Your app password, to your Pi-hole only |
 | Syncthing | Syncthing's REST API (the key is read from Syncthing's settings on this computer) | Nothing, for this computer; the API key for another device |
 | Plex | Your Plex Media Server `/status/sessions`, or Tautulli's activity API | Your Plex token or Tautulli API key, to the configured server only. Plex uses the `X-Plex-Token` header; Tautulli requires `apikey` in the API query, which is redacted from diagnostics |
+| Jellyfin / Emby | Your server's `/Sessions` API | Your Jellyfin/Emby API key, to the configured server only, in the `X-Emby-Token` header |
 | Tasks | The todo.txt file you choose | No |
 | Backup Status | Déjà Dup's settings, or a stamp file's change time | No |
 | Focus Timer | Kept by the desktop in `$XDG_RUNTIME_DIR/widgetry/pomodoro.json` (gone at logout) so Settings can show it | No |
@@ -556,6 +559,42 @@ Tautulli. It is read-only: it never controls playback.
   or Tautulli server from this environment. Validate your server URL,
   token/API-key permissions, session labels, posters, and click targets before
   relying on it; the Asana task stays open for that checklist.
+
+### Jellyfin / Emby activity
+
+The Jellyfin / Emby card reuses the Plex activity card and model. It is
+read-only: it never controls playback.
+
+- **Source and sign-in.** Choose Jellyfin or Emby and enter the server address.
+  Both use `/Sessions` and send the API key in the `X-Emby-Token` header, so it
+  is not in the request URL. Create the key in the server's API Keys settings
+  (Jellyfin: Dashboard → Advanced → API Keys; Emby: Manage Emby Server → API
+  Keys). The key is stored in `~/.local/state/widgetry/credentials.json`
+  (mode 0600), bound to the selected source and exact server address, never in
+  `config.json`, logs, cache names, or card data. Changing the source or
+  address withholds the old key rather than sending it to a different service.
+- **What it shows.** The session count and one row per session: movie title
+  and year, `Series · SxxEyy · Episode`, or `Artist · Track · Album`; the user
+  and player; Playing/Paused; progress from `PositionTicks`/`RunTimeTicks`;
+  and Direct play, Direct stream, or Transcode from `PlayState.PlayMethod`
+  (with `TranscodingInfo` as a fallback). "Nobody is watching" is distinct from
+  an unreachable server, a rejected key, and stale data. Turn off **Show user
+  names** to keep names out of the card and its model.
+- **Refresh and failures.** The same 5-60 second clamp (default 10 s), stale
+  last-good behavior, and immediate auth/redirect errors as the Plex card
+  apply. A title click refreshes immediately.
+- **Posters and clicks.** Optional poster art is fetched from the configured
+  server's `/Items/<id>/Images/Primary` endpoint with the key in the
+  `X-Emby-Token` header and cached under
+  `$XDG_CACHE_HOME/widgetry/posters` with hashed names, bounded to 40 files
+  and 32 MiB. Clicking the card or a session opens the Jellyfin web client
+  (`#!/home`) or Emby web client (`#!/home.html`) in your browser.
+- **Live validation is still required.** The parsers and states are
+  fixture-tested against Jellyfin and Emby response shapes, but the release has
+  not been exercised against a live Jellyfin or Emby server from this
+  environment. Validate your server URL, API-key permissions, session labels,
+  posters, and web-client links before relying on it; the Asana task stays open
+  for that checklist.
 
 ### Local countdowns and collection schedules
 

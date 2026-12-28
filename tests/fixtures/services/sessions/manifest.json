@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "family": "sessions",
-  "provider": "Plex Media Server /status/sessions and Tautulli api/v2 activity",
+  "provider": "Plex Media Server /status/sessions, Tautulli api/v2 activity, Jellyfin /Sessions, Emby /Sessions",
   "provenance": {
     "kind": "synthetic",
-    "source": "Plex Media Server /status/sessions (JSON) and Tautulli /api/v2?cmd=activity documented response shapes",
+    "source": "Plex Media Server /status/sessions (JSON), Tautulli /api/v2?cmd=activity, Jellyfin /Sessions, and Emby /Sessions documented response shapes",
     "date": "2026-12-27",
-    "notes": "Placeholder titles, users, players, and thumbnail paths. No tokens, API keys, private hostnames, or account ids. Live Plex/Tautulli validation is deferred and is not claimed by these fixtures."
+    "notes": "Placeholder titles, users, players, and thumbnail paths. No tokens, API keys, private hostnames, or account ids. Live Plex/Tautulli/Jellyfin/Emby validation is deferred and is not claimed by these fixtures."
   },
   "files": {
     "plex-movie.json": "One direct-play movie with user, player, progress, and poster path",
@@ -19,6 +19,26 @@
     "tautulli-activity.json": "Three sessions including direct play, direct stream, transcode, and paused state",
     "tautulli-empty.json": "A successful activity response with no sessions",
     "tautulli-error.json": "An HTTP-200 Tautulli error response for an invalid apikey",
-    "tautulli-malformed.json": "A success response whose sessions field is not a list"
+    "tautulli-malformed.json": "A success response whose sessions field is not a list",
+    "jellyfin-movie.json": "One Jellyfin direct-play movie with user, player, ticks, progress, and image tag",
+    "jellyfin-episode.json": "One paused Jellyfin direct-stream episode with series, season, and episode labels",
+    "jellyfin-music.json": "One Jellyfin direct-play audio item with artist and album labels",
+    "jellyfin-multiple.json": "Three Jellyfin sessions: movie, paused episode, and transcoded music",
+    "jellyfin-transcode.json": "One Jellyfin movie transcoding through PlayMethod and TranscodingInfo",
+    "jellyfin-empty.json": "A successful empty Jellyfin /Sessions array (nobody watching)",
+    "jellyfin-malformed.json": "A non-array JSON object where the /Sessions list should be",
+    "jellyfin-auth-error.json": "An auth-shaped Jellyfin error object with an invalid API key",
+    "jellyfin-idle.json": "Connected Jellyfin clients with no NowPlayingItem; must not create sessions",
+    "jellyfin-auth-problem.json": "An HTTP-200 problem-details auth response (title/status/detail)",
+    "emby-idle.json": "Connected Emby clients with no NowPlayingItem; must not create sessions",
+    "emby-auth-problem.json": "An HTTP-200 problem-details auth response (title/status/detail)",
+    "emby-movie.json": "One Emby direct-play movie with user, player, ticks, progress, and image tag",
+    "emby-episode.json": "One paused Emby direct-stream episode with series, season, and episode labels",
+    "emby-music.json": "One Emby direct-play audio item with artist and album labels",
+    "emby-multiple.json": "Three Emby sessions: movie, paused episode, and transcoded music",
+    "emby-transcode.json": "One Emby movie transcoding through PlayMethod and TranscodingInfo",
+    "emby-empty.json": "A successful empty Emby /Sessions array (nobody watching)",
+    "emby-malformed.json": "A non-array JSON object where the /Sessions list should be",
+    "emby-auth-error.json": "An auth-shaped Emby error object with an invalid token"
   }
 }

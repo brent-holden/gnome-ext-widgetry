@@ -100,7 +100,8 @@
    "note"
   ],
   "coverage-media.json": [
-   "plex"
+   "plex",
+   "jellyfin"
   ]
  },
  "layouts": {
@@ -285,6 +286,10 @@
    "list"
   ],
   "plex": [
+   "big",
+   "list"
+  ],
+  "jellyfin": [
    "big",
    "list"
   ]

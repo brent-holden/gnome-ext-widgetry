@@ -1270,11 +1270,14 @@ export class Online {
     }
 
     _plex(widget, options) {
-        const provider = providerFor(options.media_provider);
+        // Jellyfin and Emby share this fetch path; the widget type only picks
+        // the default provider when a hand-edited config omits it.
+        const fallback = widget.type === 'jellyfin' ? 'jellyfin' : 'plex';
+        const provider = providerFor(options.media_provider ?? fallback);
         const base = serverBase(options.url);
         if (!base)
             return null;
-        const binding = `${options.media_provider ?? 'plex'}|${options.url}`;
+        const binding = `${provider.id}|${options.url}`;
         const secret = this._secret(widget.id, 'token', binding);
         if (offline()) {
             if (!secret)
@@ -1329,6 +1332,10 @@ export class Online {
             sessions: this._attachPosters(
                 provider, base, data.sessions, options.show_art !== false),
         };
+    }
+
+    _jellyfin(widget, options) {
+        return this._plex(widget, options);
     }
 
     // -- Local files and settings ------------------------------------------------

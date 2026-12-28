@@ -1,0 +1,75 @@
+[
+  {
+    "Id": "emby-session-movie-1",
+    "UserId": "emby-user-1",
+    "UserName": "alice",
+    "Client": "Emby Web",
+    "DeviceName": "Living Room",
+    "DeviceId": "emby-device-1",
+    "PlayState": {
+      "PositionTicks": 13050000000,
+      "IsPaused": false,
+      "PlayMethod": "DirectPlay"
+    },
+    "NowPlayingItem": {
+      "Id": "emby-item-movie-1",
+      "Name": "Sintel",
+      "Type": "Movie",
+      "ProductionYear": 2010,
+      "RunTimeTicks": 52200000000,
+      "ImageTags": {"Primary": "emby-movie-tag"}
+    }
+  },
+  {
+    "Id": "emby-session-episode-1",
+    "UserId": "emby-user-2",
+    "UserName": "bob",
+    "Client": "Emby Web",
+    "DeviceName": "Bedroom",
+    "DeviceId": "emby-device-2",
+    "PlayState": {
+      "PositionTicks": 9000000000,
+      "IsPaused": true,
+      "PlayMethod": "DirectStream"
+    },
+    "NowPlayingItem": {
+      "Id": "emby-item-episode-1",
+      "Name": "The Beginning",
+      "Type": "Episode",
+      "SeriesName": "Example Show",
+      "ParentIndexNumber": 1,
+      "IndexNumber": 2,
+      "RunTimeTicks": 18000000000,
+      "ImageTags": {"Primary": "emby-episode-tag"}
+    }
+  },
+  {
+    "Id": "emby-session-music-1",
+    "UserId": "emby-user-3",
+    "UserName": "carol",
+    "Client": "Emby Mobile",
+    "DeviceName": "Phone",
+    "DeviceId": "emby-device-3",
+    "PlayState": {
+      "PositionTicks": 607500000,
+      "IsPaused": false,
+      "PlayMethod": "Transcode"
+    },
+    "TranscodingInfo": {
+      "IsVideoDirect": false,
+      "IsAudioDirect": false,
+      "VideoCodec": "h264",
+      "AudioCodec": "aac"
+    },
+    "NowPlayingItem": {
+      "Id": "emby-item-track-1",
+      "Name": "Midnight City",
+      "Type": "Audio",
+      "Artists": ["M83"],
+      "AlbumArtist": "M83",
+      "Album": "Hurry Up, We're Dreaming",
+      "RunTimeTicks": 2430000000,
+      "ImageTags": {"Primary": "emby-track-tag"}
+    }
+  }
+]

@@ -1,0 +1,30 @@
+[
+  {
+    "Id": "idle-session-1",
+    "UserId": "user-1",
+    "UserName": "alice",
+    "Client": "Jellyfin Web",
+    "DeviceName": "Living Room",
+    "DeviceId": "device-1",
+    "PlayState": {
+      "IsPaused": false,
+      "PlayMethod": "DirectPlay"
+    }
+  },
+  {
+    "Id": "idle-session-2",
+    "UserId": "user-2",
+    "UserName": "bob",
+    "Client": "Jellyfin Mobile",
+    "DeviceName": "Phone",
+    "DeviceId": "device-2",
+    "PlayState": {
+      "IsPaused": false
+    },
+    "NowViewingItem": {
+      "Id": "library-1",
+      "Name": "Movies",
+      "Type": "CollectionFolder"
+    }
+  }
+]

@@ -233,6 +233,26 @@ any other extension's settings window first (one prefs window per host).
       set refresh below 5 s and above 60 s and confirm the effective poll stays
       within bounds. Live Plex/Tautulli validation is deferred until this
       checklist is run against the real services.
+- [ ] Jellyfin / Emby: point the card at a real Jellyfin server with an API key
+      that can see sessions and verify movie, episode, music, paused,
+      multiple-session, direct-play, direct-stream, and transcode labels;
+      confirm the session count, user/player, progress from playback ticks, and
+      the Jellyfin web-client click target. Confirm `#!/home` is the right
+      destination for your version (the deferred link check). Switch the source
+      to Emby with an API key and verify the same labels and the Emby
+      web-client (`#!/home.html`) link. Confirm the empty state says "Nobody is
+      watching" and is distinct from an unreachable server, a rejected key, and
+      stale data. Stop the server between polls and confirm the last sessions
+      stay visible with the stale marker, then recover; a rejected key must
+      replace them immediately. Switch the source or server address and confirm
+      the old key is withheld until re-entered. Turn off Show user names and
+      confirm names disappear; toggle poster art and confirm posters appear,
+      are fetched from `/Items/<id>/Images/Primary` with the `X-Emby-Token`
+      header, are cached under `$XDG_CACHE_HOME/widgetry/posters` with hashed
+      names, and never put the key in a path; delete a cached poster and confirm
+      it is fetched again; set refresh below 5 s and above 60 s and confirm the
+      effective poll stays within bounds. Live Jellyfin/Emby validation is
+      deferred until this checklist is run against the real services.
 - [ ] Countdown: add events with a title, date, time, optional yearly repeat,
       URL, and per-event notification; verify days/hours count down and the
       row opens the URL; confirm a one-shot event stays visible through its

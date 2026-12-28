@@ -1,0 +1,26 @@
+[
+  {
+    "Id": "session-episode-1",
+    "UserId": "user-2",
+    "UserName": "bob",
+    "Client": "Jellyfin Web",
+    "DeviceName": "Bedroom",
+    "DeviceId": "device-2",
+    "ApplicationVersion": "10.9.0",
+    "PlayState": {
+      "PositionTicks": 9000000000,
+      "IsPaused": true,
+      "PlayMethod": "DirectStream"
+    },
+    "NowPlayingItem": {
+      "Id": "item-episode-1",
+      "Name": "The Beginning",
+      "Type": "Episode",
+      "SeriesName": "Example Show",
+      "ParentIndexNumber": 1,
+      "IndexNumber": 2,
+      "RunTimeTicks": 18000000000,
+      "ImageTags": {"Primary": "episode-tag"}
+    }
+  }
+]
