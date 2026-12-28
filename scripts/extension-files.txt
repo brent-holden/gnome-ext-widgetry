@@ -18,12 +18,14 @@ lib/domains.js
 lib/editorlink.js
 lib/facts.js
 lib/gallery.js
+lib/grafana.js
 lib/http.js
 lib/io.js
 lib/livecards.js
 lib/notifier.js
 lib/online.js
 lib/optionspec.js
+lib/prometheus.js
 lib/photos.js
 lib/radar.js
 lib/plugins.js
@@ -33,6 +35,7 @@ lib/providers.js
 lib/records.js
 lib/render.js
 lib/scene.js
+lib/series.js
 lib/sessions.js
 lib/sources.js
 lib/stats.js

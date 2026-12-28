@@ -1,0 +1,17 @@
+# HELP vllm:num_requests_running Number of requests currently running on GPU.
+# TYPE vllm:num_requests_running gauge
+vllm:num_requests_running{model_name="qwen"} 2.0
+# HELP llamacpp:requests_processing Number of requests processing.
+# TYPE llamacpp:requests_processing gauge
+llamacpp:requests_processing 1
+# HELP http_requests_total Total requests.
+# TYPE http_requests_total counter
+http_requests_total{method="GET",path="/a{b}",note="say \"hi\"\nnext"} 1027 1798329600000
+http_requests_total{method="POST"} +Inf
+process_start_time_seconds NaN
+# TYPE request_seconds histogram
+request_seconds_bucket{le="0.5"} 3
+request_seconds_bucket{le="+Inf"} 4
+request_seconds_sum 1.25
+request_seconds_count 4
+malformed line without value {

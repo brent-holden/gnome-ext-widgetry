@@ -1,0 +1,31 @@
+{
+ "schema_version": 1,
+ "appearance": {
+  "theme": "dark",
+  "accent": "teal",
+  "scale": 0.75,
+  "opacity": 0.9,
+  "blur": true
+ },
+ "widgets": [
+  {
+   "id": "cov-prometheus",
+   "type": "prometheus",
+   "title": "Prometheus",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 16,
+   "y": 16,
+   "width": 250,
+   "refresh": 60,
+   "enabled": true,
+   "options": {
+    "url": "http://127.0.0.1:9091",
+    "checks": [],
+    "show_alerts": true,
+    "grafana_url": "",
+    "grafana_dashboard": ""
+   }
+  }
+ ]
+}

@@ -15,18 +15,33 @@ import {
     retryAfterSeconds,
 } from './alerts.js';
 import {isApproved, pluginApprovalId} from './approvals.js';
+import {MAX_WIDGETS} from './config.js';
 import {getSecret} from './credentials.js';
 import {
     DOMAIN_CACHE_SECONDS, parseRdap, probeTls, rdapError, rdapUrl,
 } from './domains.js';
+import {
+    GRAFANA_SECRET_NAME, alertsRequest as grafanaAlertsRequest, dashboardsUrl,
+    grafanaBase, grafanaCacheKey, healthRequest as grafanaHealthRequest,
+    parseAlerts as parseGrafanaAlerts, parseHealth as parseGrafanaHealth,
+    serverHost as grafanaHost,
+} from './grafana.js';
 import {BLOCKED, offline, soupFetch} from './http.js';
-import {parseDomainRecord, parseRecords} from './records.js';
+import {parseCheckRecord, parseDomainRecord, parseRecords} from './records.js';
 import {decodeText} from './io.js';
+import {
+    ALERTS_MIN_INTERVAL as PROMETHEUS_ALERTS_INTERVAL, MAX_CHECKS as MAX_PROMETHEUS_CHECKS,
+    PROMETHEUS_MIN_INTERVAL, alertsCacheKey, staleLimit, alertsRequest as prometheusAlertsRequest, checkCacheKey,
+    evaluateSamples, parseAlerts as parsePrometheusAlerts,
+    parseQuery as parsePrometheusQuery, prometheusBase,
+    queryRequest as prometheusQueryRequest, serverHost as prometheusHost,
+} from './prometheus.js';
 import {
     MAX_POSTER_BYTES, MAX_POSTERS, POSTER_CACHE_FILES,
     pollInterval, posterCacheKey, posterPath, providerFor, prunePosterCache,
     serverBase, sessionCacheKey, writePoster,
 } from './sessions.js';
+import {SeriesStore} from './series.js';
 import {effectiveSettings, loadPlugin, sourceUrl, textData} from './plugins.js';
 import {Providers, Throttle} from './providers.js';
 import * as radar from './radar.js';
@@ -52,6 +67,8 @@ const MAX_FILE = 1024 * 1024;
 const SYNCTHING_CONFIGS = ['.local/state/syncthing/config.xml', '.config/syncthing/config.xml'];
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 const TIMEOUT = 15;
+// Every Prometheus check on a full desktop (40 cards x 12 checks).
+const MAX_CHECK_KEYS = MAX_WIDGETS * MAX_PROMETHEUS_CHECKS;
 
 const now = () => GLib.get_real_time() / 1e6;
 const failure = code => ({error: code, updated_at: now()});
@@ -279,6 +296,11 @@ export class Online {
         this._posterRunning = false;
         this._posterVersion = 0;
         this._sessionGood = new Map(); // sessions cache key -> last good data
+        this._checkGood = new Map(); // prometheus check cache key -> last good evaluation
+        this._checkSuccess = new Map(); // prometheus check cache key -> last success time
+        // Bounded in-memory check history, sized for every check on every card
+        // so a full desktop never evicts a series before its next sample.
+        this._series = new SeriesStore({maxKeys: MAX_CHECK_KEYS});
         this._alertPacing = new Map(); // alert cache key -> total interval from response cache headers
         this._alertObservations = new Map(); // widget id -> last observed fetch/settings
         this._domainObservations = new Map(); // widget id -> last observed domain state
@@ -309,6 +331,9 @@ export class Online {
         this._posterPending.clear();
         this._posterRunning = false;
         this._sessionGood.clear();
+        this._checkGood.clear();
+        this._checkSuccess.clear();
+        this._series.clear();
         this._keySets.clear();
         this._tideStations.clear();
         this._tideRetry.clear();
@@ -1336,6 +1361,225 @@ export class Online {
 
     _jellyfin(widget, options) {
         return this._plex(widget, options);
+    }
+
+    // -- Prometheus / Grafana ----------------------------------------------
+
+    // Keeps the last successful evaluation for transient failures (timeout,
+    // offline, rate limit, unreadable reply), but only for `limit` seconds
+    // after it succeeded; after that the failure itself is shown. Bad PromQL,
+    // auth, and redirect policy errors are authoritative and replace it
+    // immediately. Every failure keeps the time of the last success.
+    _staleCheck(key, code, message = '', limit = staleLimit(MIN_INTERVAL)) {
+        const previous = this._checkGood.get(key);
+        const lastSuccess = this._checkSuccess.get(key) ?? null;
+        const transient = ['unreachable', 'offline', 'rate-limited', 'bad-reply', 'timeout'];
+        if (!transient.includes(code))
+            this._checkGood.delete(key);
+        const at = now();
+        if (!previous || !transient.includes(code) ||
+                at - (previous.last_success ?? 0) > limit)
+            return {error: code, message, updated_at: at, last_success: lastSuccess};
+        return {
+            ...previous,
+            stale: true,
+            stale_until: previous.last_success + limit,
+            last_error: code,
+            message,
+            last_attempt: at,
+        };
+    }
+
+    // Edited checks leave old keys behind; keep a map bounded.
+    _remember(map, key, value) {
+        map.delete(key);
+        map.set(key, value);
+        while (map.size > MAX_CHECK_KEYS)
+            map.delete(map.keys().next().value);
+    }
+
+    _prometheusCheck(widget, base, record) {
+        const key = checkCacheKey(widget.id, base, record);
+        const limit = staleLimit(widget.refresh * this._factor);
+        const request = prometheusQueryRequest(base, record.query);
+        const data = this._get(key, widget, async () => {
+            const [status, body] = await this._fetch(request.url, {
+                method: request.method,
+                headers: request.headers,
+                body: request.body,
+                allowedHosts: [prometheusHost(base)],
+            });
+            if (status === BLOCKED)
+                return this._staleCheck(key, 'blocked', '', limit);
+            if (status === null)
+                return this._staleCheck(key, 'unreachable', '', limit);
+            const parsed = parsePrometheusQuery(body);
+            if (!ok(status)) {
+                if (parsed?.error)
+                    return this._staleCheck(key, parsed.error, parsed.message, limit);
+                return this._staleCheck(key, statusError(status).error, '', limit);
+            }
+            if (parsed === null)
+                return this._staleCheck(key, 'bad-reply', '', limit);
+            if (parsed.error)
+                return this._staleCheck(key, parsed.error, parsed.message, limit);
+            const evaluated = evaluateSamples(parsed.samples, record);
+            const at = now();
+            const result = {
+                ...evaluated,
+                resultType: parsed.resultType,
+                updated_at: at,
+                last_success: at,
+                stale: false,
+            };
+            if (typeof evaluated.value === 'number' && Number.isFinite(evaluated.value))
+                this._series.push(key, evaluated.value, at);
+            this._remember(this._checkGood, key, result);
+            this._remember(this._checkSuccess, key, at);
+            return result;
+        }, PROMETHEUS_MIN_INTERVAL);
+        // _get returns null while offline or before the first reply. Offline
+        // may keep the last good evaluation as stale; a cold check is loading.
+        let result;
+        if (data === null && offline())
+            result = this._staleCheck(key, 'offline', '', limit);
+        else if (data === null)
+            result = {state: 'loading', last_success: this._checkSuccess.get(key) ?? null,
+                updated_at: now()};
+        else
+            result = data;
+        return {
+            ...result,
+            label: record.label,
+            query: record.query,
+            unit: record.unit,
+            warn: record.warn,
+            critical: record.critical,
+            history: this._series.get(key),
+        };
+    }
+
+    _prometheusAlerts(widget, base) {
+        const key = alertsCacheKey(widget.id, base);
+        const request = prometheusAlertsRequest(base);
+        const data = this._get(key, widget, async () => {
+            const [status, body] = await this._fetch(request.url, {
+                method: request.method,
+                headers: request.headers,
+                body: request.body,
+                allowedHosts: [prometheusHost(base)],
+            });
+            if (status === BLOCKED)
+                return failure('blocked');
+            if (status === null)
+                return failure('unreachable');
+            const parsed = parsePrometheusAlerts(body);
+            if (!ok(status)) {
+                if (parsed?.error)
+                    return failure(parsed.error);
+                return statusError(status);
+            }
+            if (parsed === null)
+                return failure('bad-reply');
+            if (parsed.error)
+                return failure(parsed.error);
+            return {...parsed, updated_at: now()};
+        }, PROMETHEUS_ALERTS_INTERVAL);
+        if (data === null)
+            return offline() ? failure('offline') : {alerts: [], firing: 0, pending: 0, loading: true};
+        return data;
+    }
+
+    _grafana(widget, options, showAlerts) {
+        const configured = String(options.grafana_url ?? '');
+        const base = grafanaBase(configured);
+        if (!base) {
+            // An entered but refused address (credentials, query, fragment)
+            // is reported, never silently dropped. Nothing is fetched.
+            return configured.trim() ? {invalid: true} : null;
+        }
+        const token = this._secret(widget.id, GRAFANA_SECRET_NAME, configured) ?? '';
+        const healthRequest = grafanaHealthRequest(base, token);
+        const healthKey = grafanaCacheKey('health', widget.id, base, token);
+        const health = this._get(healthKey, widget, async () => {
+            const [status, body] = await this._fetch(healthRequest.url, {
+                method: healthRequest.method,
+                headers: healthRequest.headers,
+                body: healthRequest.body,
+                allowedHosts: [grafanaHost(base)],
+            });
+            if (status === BLOCKED)
+                return failure('blocked');
+            if (status === null)
+                return failure('unreachable');
+            // Grafana answers 503 with {"database": "failing"} when its
+            // database is down; that is a health result, not a bad reply.
+            const parsed = parseGrafanaHealth(body);
+            if (!ok(status) && !(status === 503 && parsed?.database))
+                return statusError(status);
+            if (parsed === null)
+                return failure('bad-reply');
+            if (parsed.error)
+                return failure(parsed.error);
+            return {...parsed, updated_at: now()};
+        }, 300);
+        // Grafana's alert API needs an authenticated viewer. Without a token
+        // only the public health endpoint is read, so an anonymous setup
+        // does not show a permanent "auth failed" row.
+        let alerts = null;
+        if (showAlerts && token) {
+            const request = grafanaAlertsRequest(base, token);
+            const key = grafanaCacheKey('alerts', widget.id, base, token);
+            alerts = this._get(key, widget, async () => {
+                const [status, body] = await this._fetch(request.url, {
+                    method: request.method,
+                    headers: request.headers,
+                    body: request.body,
+                    allowedHosts: [grafanaHost(base)],
+                });
+                if (status === BLOCKED)
+                    return failure('blocked');
+                if (status === null)
+                    return failure('unreachable');
+                const parsed = parseGrafanaAlerts(body);
+                if (!ok(status)) {
+                    if (parsed?.error)
+                        return failure(parsed.error);
+                    return statusError(status);
+                }
+                if (parsed === null)
+                    return failure('bad-reply');
+                if (parsed.error)
+                    return failure(parsed.error);
+                return {...parsed, updated_at: now()};
+            }, PROMETHEUS_ALERTS_INTERVAL);
+            if (alerts === null) {
+                alerts = offline()
+                    ? failure('offline') : {alerts: [], firing: 0, pending: 0, loading: true};
+            }
+        }
+        return {
+            base,
+            dashboards: dashboardsUrl(base),
+            health: health ?? (offline() ? failure('offline') : {loading: true}),
+            alerts,
+        };
+    }
+
+    _prometheus(widget, options) {
+        const base = prometheusBase(options.url);
+        if (!base)
+            return null;
+        const checks = parseRecords(options.checks, parseCheckRecord)
+            .slice(0, MAX_PROMETHEUS_CHECKS);
+        const showAlerts = options.show_alerts !== false;
+        const results = checks.map(record => this._prometheusCheck(widget, base, record));
+        const alerts = showAlerts ? this._prometheusAlerts(widget, base) : null;
+        const grafana = this._grafana(widget, options, showAlerts);
+        const stale = results.some(result => result?.stale) ||
+            Boolean(alerts?.stale) || Boolean(grafana?.health?.stale) ||
+            Boolean(grafana?.alerts?.stale);
+        return {checks: results, alerts, grafana, updated_at: now(), stale};
     }
 
     // -- Local files and settings ------------------------------------------------

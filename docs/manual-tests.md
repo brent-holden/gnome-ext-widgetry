@@ -253,6 +253,33 @@ any other extension's settings window first (one prefs window per host).
       it is fetched again; set refresh below 5 s and above 60 s and confirm the
       effective poll stays within bounds. Live Jellyfin/Emby validation is
       deferred until this checklist is run against the real services.
+- [ ] Prometheus / Grafana: point the card at the real Prometheus
+      (`http://<host>:9091`) and paste the example checks from
+      [data-sources.md](data-sources.md#example-checks). First run each query
+      in the Prometheus graph page and confirm the metric and label names
+      exist (`up`, `nomad_nomad_job_summary_failed` and
+      `nomad_nomad_job_summary_running` with `exported_job`,
+      `podman_container_health`); fix any example that returns nothing and
+      record the corrected query. Confirm OK, Warning, Critical, and No data
+      rows (temporarily lower a threshold, or query a missing metric), each
+      with its last-success time, and that the sparkline fills in over a few
+      refreshes. Enter a deliberately bad query and confirm only that row says
+      Bad query with Prometheus's message. Stop Prometheus (or block the port)
+      and confirm rows keep their last value with "stale (Unreachable)", then
+      recover. Turn Alert summary on and confirm the firing/pending counts and
+      alert names match `/alerts`, and that the row opens that page. Click a
+      check row and confirm it opens the Prometheus graph for its query, and
+      a check with `link` opens that Grafana panel. Add the Grafana address
+      and confirm the Grafana row shows its version and database state;
+      without a token it must not show an auth error. Add a Viewer
+      service-account token and confirm firing/pending Grafana alert counts;
+      enter a wrong token and confirm "alerts Auth failed" while the
+      Prometheus rows are unaffected. Change the Grafana address and confirm
+      the token is withheld until re-entered. If either service is behind
+      HTTPS with a self-signed certificate, confirm the card reports it as
+      unreachable rather than silently accepting it. Live Prometheus/Grafana
+      validation is deferred until this checklist is run against the real
+      services.
 - [ ] Countdown: add events with a title, date, time, optional yearly repeat,
       URL, and per-event notification; verify days/hours count down and the
       row opens the URL; confirm a one-shot event stays visible through its

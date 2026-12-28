@@ -77,6 +77,8 @@ export const WIDGET_TYPES = {
     plex: ['Plex', 'Who is watching on your Plex or Tautulli server', 'video-display-symbolic'],
     jellyfin: ['Jellyfin / Emby', 'Who is watching on your Jellyfin or Emby server',
         'video-display-symbolic'],
+    prometheus: ['Prometheus', 'PromQL checks, alerts, and Grafana health',
+        'utilities-system-monitor-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -498,6 +500,35 @@ export const OPTION_SPEC = {
                 bind: ['media_provider', 'url']},
             {key: 'show_users', kind: 'switch', label: 'Show user names'},
             {key: 'show_art', kind: 'switch', label: 'Poster art'},
+        ],
+    },
+    prometheus: {
+        description: 'Runs one instant PromQL query per check against your Prometheus ' +
+            'server and shows OK, warning, critical, no data, or the failure for each, ' +
+            'with a short history kept only in memory. Checks are JSON lines with a ' +
+            'label and query, plus optional unit, warn, critical, and link (for example ' +
+            'a Grafana panel). If critical is below warn, low values are bad (warn 1 and ' +
+            'critical 0 for an "up" check); otherwise high values are bad. A row opens ' +
+            'its link or the Prometheus graph for its query. The optional Grafana token ' +
+            'is stored in ~/.local/state/widgetry and sent only to the Grafana address. ' +
+            'HTTP is used only when you enter an http:// address; HTTPS certificates are ' +
+            'always verified.',
+        rows: [
+            {key: 'url', kind: 'text', label: 'Prometheus address',
+                invalid: 'Enter an address such as http://127.0.0.1:9091'},
+            {key: 'checks', kind: 'records', label: 'Checks (JSON, one per line)',
+                hint: '{"label":"Down targets","query":"count(up == 0) or vector(0)",' +
+                    '"warn":1,"critical":3} · ' +
+                    '{"label":"vLLM","query":"sum(nomad_nomad_job_summary_running' +
+                    '{exported_job=\\"vllm\\"}) or vector(0)","warn":1,"critical":0}'},
+            {key: 'show_alerts', kind: 'switch', label: 'Alert summary'},
+            {key: 'grafana_url', kind: 'text', label: 'Grafana address (optional)',
+                invalid: 'Enter an address such as http://127.0.0.1:3000'},
+            {key: 'grafana_token', keys: [], kind: 'secret',
+                label: 'Grafana API token (optional, for alerts)', bind: ['grafana_url']},
+            {key: 'grafana_dashboard', kind: 'text',
+                label: 'Dashboard URL for the card (optional)',
+                invalid: 'Enter a full http(s) dashboard or panel address'},
         ],
     },
     command: {

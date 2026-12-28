@@ -6,12 +6,14 @@
   "extra-config.json",
   "legacy-coverage.json",
   "coverage-environment.json",
-  "coverage-media.json"
+  "coverage-media.json",
+  "coverage-monitoring.json"
  ],
  "generated": [
   "legacy-coverage.json",
   "coverage-environment.json",
-  "coverage-media.json"
+  "coverage-media.json",
+  "coverage-monitoring.json"
  ],
  "configs": {
   "config.json": [
@@ -102,6 +104,9 @@
   "coverage-media.json": [
    "plex",
    "jellyfin"
+  ],
+  "coverage-monitoring.json": [
+   "prometheus"
   ]
  },
  "layouts": {
@@ -290,6 +295,10 @@
    "list"
   ],
   "jellyfin": [
+   "big",
+   "list"
+  ],
+  "prometheus": [
    "big",
    "list"
   ]

@@ -22,7 +22,11 @@ const QUALITY_COLORS = {
     Poor: [0.902, 0.176, 0.259], Offline: [0.902, 0.176, 0.259],
 };
 // Row value colours for list rows with a `tone` (livecards.js).
-const TONES = {good: [...GOOD, 1], bad: [0.902, 0.176, 0.259, 1]};
+const TONES = {
+    good: [...GOOD, 1],
+    warn: [0.929, 0.588, 0.0, 1],
+    bad: [0.902, 0.176, 0.259, 1],
+};
 const SUNDAY_REGIONS = ['US', 'CA', 'MX', 'BR', 'JP', 'IL', 'PH', 'KR', 'TW', 'HK', 'IN', 'ZA'];
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MINUS = '−';
@@ -720,8 +724,30 @@ const DRAWERS = {
                 Math.max(20, inner - valueWidth - 10 - (textX - PAD))), textX, y, fg, shadow);
             let height = row.poster ? 52 : 22;
             if (row.detail) {
-                show(cr, ellipsized(cr, row.detail, 12, 500, inner - (textX - PAD)),
+                // Monitoring rows can carry a short local history. Draw it
+                // as a small sparkline at the end of the detail line; the
+                // values stay in the model for accessibility and tests.
+                const history = Array.isArray(row.history)
+                    ? row.history.filter(sample => Number.isFinite(sample)) : [];
+                const showHistory = history.length >= 2 && !row.poster;
+                const historyWidth = showHistory
+                    ? Math.min(72, Math.max(36, inner * 0.28)) : 0;
+                const detailWidth = inner - (textX - PAD) -
+                    (showHistory ? historyWidth + 8 : 0);
+                show(cr, ellipsized(cr, row.detail, 12, 500, Math.max(20, detailWidth)),
                     textX, y + 19, dim, shadow);
+                if (showHistory) {
+                    // Scale to the history's own range so a small change
+                    // on a large value (bytes, uptime) is still visible.
+                    const low = Math.min(...history);
+                    const high = Math.max(...history);
+                    const scaled = history.map(sample =>
+                        (high > low ? 0.1 + 0.9 * (sample - low) / (high - low) : 0.5));
+                    sparkline(cr, scaled, PAD + inner - historyWidth, y + 18,
+                        historyWidth, 12, colors.accent, {
+                            fill: false, line: 1.2, window: history.length, peak: 1,
+                        });
+                }
                 if (!row.poster)
                     height = 36;
             }

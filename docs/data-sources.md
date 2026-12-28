@@ -42,6 +42,7 @@ the online and account widgets below is read on this computer.
 | Syncthing | Syncthing's REST API (the key is read from Syncthing's settings on this computer) | Nothing, for this computer; the API key for another device |
 | Plex | Your Plex Media Server `/status/sessions`, or Tautulli's activity API | Your Plex token or Tautulli API key, to the configured server only. Plex uses the `X-Plex-Token` header; Tautulli requires `apikey` in the API query, which is redacted from diagnostics |
 | Jellyfin / Emby | Your server's `/Sessions` API | Your Jellyfin/Emby API key, to the configured server only, in the `X-Emby-Token` header |
+| Prometheus | Your Prometheus `/api/v1/query` (one instant query per check) and `/api/v1/alerts`; optionally your Grafana `/api/health` and alert API | Your PromQL queries, to your Prometheus only. An optional Grafana API token, to your Grafana only, in the `Authorization` header |
 | Tasks | The todo.txt file you choose | No |
 | Backup Status | Déjà Dup's settings, or a stamp file's change time | No |
 | Focus Timer | Kept by the desktop in `$XDG_RUNTIME_DIR/widgetry/pomodoro.json` (gone at logout) so Settings can show it | No |
@@ -274,6 +275,110 @@ read-only: it never controls playback.
   environment. Validate your server URL, API-key permissions, session labels,
   posters, and web-client links before relying on it; the Asana task stays open
   for that checklist.
+
+### Prometheus / Grafana monitoring
+
+The Prometheus card runs a small list of your own checks against your
+Prometheus server. It is read-only: it never writes rules, silences, or
+dashboards.
+
+- **Checks.** Enter the Prometheus address (default
+  `http://127.0.0.1:9091`, the port used by the `nomad-mediaserver-packs`
+  Prometheus job) and up to 12 checks, one JSON object per line:
+  `{"label": "...", "query": "...", "unit": "...", "warn": 1, "critical": 0,
+  "link": "https://..."}`. Only `label` and `query` are required. Each check
+  is one instant query to `/api/v1/query`. If `critical` is below `warn`, low
+  values are bad (an "is it up" check); otherwise high values are bad, and a
+  lone threshold is an upper limit. When a query returns several series, the
+  worst one sets the state and value. `unit` is a display suffix; `bytes` or
+  `B` is scaled to KiB/MiB/GiB.
+- **States.** Every check has its own row and its own cache entry, so one bad
+  query, timeout, or auth failure never blanks the card. A row shows OK,
+  Warning, Critical, No data (the query matched nothing, or only NaN/Inf),
+  or the failure (Unreachable, Timed out, Bad query with Prometheus's own
+  message, Auth failed, Unexpected reply, Redirect blocked). A timeout or an
+  unreachable server keeps the last good value with a "stale" marker for at
+  most 10 minutes (or three refresh intervals, if longer) after it last
+  succeeded; after that the row shows the failure. A stale check is never
+  summarized as OK: the headline shows the failure and counts stale checks.
+  Bad PromQL and auth failures replace the value at once, and every failure
+  still shows when the check last succeeded. Each row also shows when it
+  last evaluated successfully and a short sparkline of recent values. The
+  history is kept in memory only (at most 40 samples per check), is never
+  written to disk, and is cleared when the extension is disabled. Editing a
+  check's label, query, unit, or thresholds starts its history afresh.
+- **Alerts.** With **Alert summary** on, the card reads `/api/v1/alerts` and
+  adds an Alerts row with the firing and pending counts and the firing alert
+  names. Prometheus serves this only when it has alerting rules loaded.
+- **Grafana (optional).** Enter the Grafana address to add a Grafana row from
+  the unauthenticated `/api/health` endpoint (version and database state; a
+  503 with `"database": "failing"` is shown as critical). With a Grafana API
+  token (a service-account token with Viewer access is enough), the row also
+  counts firing and pending Grafana-managed alerts from
+  `/api/alertmanager/grafana/api/v2/alerts`; without a token, alert counts are
+  skipped rather than shown as an auth failure. The token is stored in
+  `~/.local/state/widgetry/credentials.json` (mode 0600), bound to the exact
+  Grafana address, and sent only in the `Authorization` header. It never
+  appears in `config.json`, URLs, logs, cache keys, or card data, and changing
+  the address withholds it.
+- **Network rules.** Requests go only to the Prometheus and Grafana addresses
+  you entered, and redirects are followed only on the same host (never from
+  HTTPS to HTTP). Plain HTTP is used only when you typed an `http://` address,
+  for example a LAN host; HTTPS certificates are always verified. Addresses
+  with a user name/password, query string, or fragment are refused and shown
+  as "Invalid address" (nothing is fetched from them), so credentials cannot
+  ride in a URL. A reverse-proxy path prefix
+  (`https://host/prometheus`) is fine.
+- **Clicks.** A check row opens its own `link` (for example a Grafana panel)
+  or the Prometheus graph for its query. The Alerts row opens Prometheus's
+  alerts page. The card and the Grafana row open the dashboard URL you set, or
+  the Prometheus graph page and Grafana's dashboard list.
+
+#### Example checks
+
+These are derived from the local `nomad-mediaserver-packs` and
+`ai-deployment` repositories. That Prometheus scrapes `nomad`, `consul`,
+`podman-exporter`, `prometheus`, and `grafana`; vLLM, llama-server, and
+LiteLLM are Nomad jobs with Consul health checks but are not scraped
+directly, so their checks use Nomad's job-summary metrics. **The metric and
+label names have not yet been verified against a live server**; check each
+query in the Prometheus graph page first.
+
+```json
+{"label": "Down targets", "query": "count(up == 0) or vector(0)", "warn": 1, "critical": 3}
+{"label": "Grafana up", "query": "min(up{job=\"grafana\"})", "warn": 1, "critical": 0}
+{"label": "Failed Nomad allocs", "query": "sum(nomad_nomad_job_summary_failed) or vector(0)", "warn": 1}
+{"label": "fileflows-health failures", "query": "sum(nomad_nomad_job_summary_failed{exported_job=~\"fileflows-health.*\"}) or vector(0)", "warn": 1}
+{"label": "vLLM running", "query": "sum(nomad_nomad_job_summary_running{exported_job=\"vllm\"}) or vector(0)", "warn": 1, "critical": 0}
+{"label": "llama-server running", "query": "sum(nomad_nomad_job_summary_running{exported_job=\"llama-server\"}) or vector(0)", "warn": 1, "critical": 0}
+{"label": "LiteLLM running", "query": "sum(nomad_nomad_job_summary_running{exported_job=\"litellm\"}) or vector(0)", "warn": 1, "critical": 0}
+{"label": "Unhealthy containers", "query": "count(podman_container_health == 1) or vector(0)", "warn": 1, "critical": 2}
+```
+
+Notes on the examples:
+
+- Nomad's job-summary gauges are published by the Nomad servers with the job
+  name in `exported_job` (Prometheus's own `job` label holds the scrape job,
+  `nomad`). The `fileflows-health` README in `nomad-mediaserver-packs` relies
+  on `job_summary.failed` for alerting. `job_summary_failed` counts failed
+  allocations kept in the job summary, so it stays raised until Nomad
+  garbage-collects them; use `increase(...[4h])` if you want a check that
+  clears by itself.
+- `podman_container_health` comes from prometheus-podman-exporter (0 healthy,
+  1 unhealthy, 2 starting) and needs containers with health checks.
+- If you add scrape jobs for vLLM (`/metrics`) or llama-server (started with
+  `--metrics`), their own gauges work too, for example
+  `sum(vllm:num_requests_running)` or `sum(llamacpp:requests_processing)`.
+  LiteLLM's `/health/liveliness` is a plain HTTP check; use the Server Status
+  card for it, or the Nomad job-summary check above.
+- `or vector(0)` turns "nothing matched" into 0, so a healthy cluster shows OK
+  rather than No data.
+
+- **Live validation is still required.** URL building, response parsing,
+  thresholds, alert counting, stale handling, and history are fixture-tested,
+  but the card has not been exercised against your live Prometheus or Grafana
+  from this environment. The Asana task stays open until the checklist in
+  [manual-tests.md](manual-tests.md) has been run.
 
 ### Local countdowns and collection schedules
 

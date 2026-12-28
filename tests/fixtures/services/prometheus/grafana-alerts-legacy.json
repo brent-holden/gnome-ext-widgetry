@@ -1,0 +1,20 @@
+[
+  {
+    "id": 1,
+    "dashboardId": 3,
+    "panelId": 2,
+    "name": "CPU high",
+    "state": "alerting",
+    "newStateDate": "2026-12-26T22:00:00Z",
+    "url": "/d/abc/host"
+  },
+  {
+    "id": 2,
+    "dashboardId": 3,
+    "panelId": 4,
+    "name": "Disk",
+    "state": "ok",
+    "newStateDate": "2026-12-26T21:00:00Z",
+    "url": "/d/abc/host"
+  }
+]

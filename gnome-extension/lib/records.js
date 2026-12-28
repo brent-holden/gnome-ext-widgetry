@@ -388,6 +388,61 @@ export function parseDomainRecord(line) {
     return readDomain(line).record ?? null;
 }
 
+// A Prometheus check: a label, one instant PromQL query, an optional unit
+// suffix, optional warning/critical thresholds, and an optional click target
+// (for example a Grafana panel URL). Threshold direction is
+// inferred by prometheus.js from the pair (critical below warn means low
+// values are bad); a lone threshold is a high-value limit.
+function readCheck(line) {
+    const parsed = parseObject(line);
+    if (parsed.error)
+        return parsed;
+    const value = parsed.value;
+    const unknown = unknownField(value, ['label', 'query', 'unit', 'warn', 'critical', 'link']);
+    if (unknown)
+        return {error: unknown};
+    const label = cleanText(value.label, 80);
+    if (!label)
+        return {error: 'needs a label of 1-80 printable characters'};
+    const query = cleanText(value.query, 1000);
+    if (!query)
+        return {error: 'needs an instant PromQL query'};
+    let unit = '';
+    if (value.unit !== undefined && value.unit !== null && value.unit !== '') {
+        unit = cleanText(value.unit, 16);
+        if (!unit)
+            return {error: 'unit must be 1-16 printable characters'};
+    }
+    const thresholds = {};
+    for (const key of ['warn', 'critical']) {
+        const raw = value[key];
+        if (raw === undefined || raw === null || raw === '') {
+            thresholds[key] = null;
+            continue;
+        }
+        if (typeof raw !== 'number' || !Number.isFinite(raw))
+            return {error: `${key} must be a finite number`};
+        thresholds[key] = raw;
+    }
+    let link = '';
+    if (value.link !== undefined && value.link !== null && value.link !== '') {
+        if (typeof value.link !== 'string' || !URL_PATTERN.test(value.link))
+            return {error: 'link must be an http(s) address'};
+        link = value.link;
+    }
+    return {
+        record: {label, query, unit, warn: thresholds.warn, critical: thresholds.critical, link},
+    };
+}
+
+export function validateCheckRecord(line) {
+    return readCheck(line).error ?? null;
+}
+
+export function parseCheckRecord(line) {
+    return readCheck(line).record ?? null;
+}
+
 export function parseRecords(lines, parser) {
     return (Array.isArray(lines) ? lines : [])
         .map(line => parser(line))
@@ -417,5 +472,10 @@ export const RECORD_OPTIONS = {
         max: 8,
         validate: validateDomainRecord,
         parse: parseDomainRecord,
+    },
+    checks: {
+        max: 12,
+        validate: validateCheckRecord,
+        parse: parseCheckRecord,
     },
 };
