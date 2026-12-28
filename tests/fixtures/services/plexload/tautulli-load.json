@@ -1,0 +1,71 @@
+{
+  "response": {
+    "result": "success",
+    "message": null,
+    "data": {
+      "stream_count": "3",
+      "stream_count_direct_play": 1,
+      "stream_count_direct_stream": 1,
+      "stream_count_transcode": 1,
+      "total_bandwidth": 24300,
+      "lan_bandwidth": 12300,
+      "wan_bandwidth": 12000,
+      "sessions": [
+        {
+          "session_id": "tautulli-load-1",
+          "media_type": "movie",
+          "title": "Sintel",
+          "friendly_name": "alice",
+          "player": "Living Room",
+          "state": "playing",
+          "duration": "600000",
+          "view_offset": "120000",
+          "transcode_decision": "direct play",
+          "video_decision": "direct play",
+          "audio_decision": "direct play",
+          "bandwidth": "8200",
+          "location": "lan",
+          "transcode_hw_decoding": 0,
+          "transcode_hw_encoding": 0,
+          "thumb": "/library/metadata/1/thumb/1700000000"
+        },
+        {
+          "session_id": "tautulli-load-2",
+          "media_type": "movie",
+          "title": "The Beginning",
+          "friendly_name": "alice",
+          "player": "Living Room",
+          "state": "paused",
+          "duration": "600000",
+          "view_offset": "120000",
+          "transcode_decision": "copy",
+          "video_decision": "copy",
+          "audio_decision": "copy",
+          "bandwidth": "4100",
+          "location": "lan",
+          "transcode_hw_decoding": 0,
+          "transcode_hw_encoding": 0,
+          "thumb": "/library/metadata/2/thumb/1700000000"
+        },
+        {
+          "session_id": "tautulli-load-3",
+          "media_type": "movie",
+          "title": "Big Buck Bunny",
+          "friendly_name": "alice",
+          "player": "Living Room",
+          "state": "playing",
+          "duration": "600000",
+          "view_offset": "120000",
+          "transcode_decision": "transcode",
+          "video_decision": "transcode",
+          "audio_decision": "transcode",
+          "bandwidth": "12000",
+          "location": "wan",
+          "transcode_hw_decoding": 1,
+          "transcode_hw_encoding": 1,
+          "thumb": "/library/metadata/3/thumb/1700000000"
+        }
+      ]
+    }
+  }
+}

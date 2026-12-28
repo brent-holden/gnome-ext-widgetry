@@ -28,6 +28,7 @@ lib/optionspec.js
 lib/prometheus.js
 lib/photos.js
 lib/radar.js
+lib/plexload.js
 lib/plugins.js
 lib/pomodoro.js
 lib/power.js

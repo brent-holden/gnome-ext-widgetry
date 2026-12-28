@@ -43,6 +43,29 @@
     "show_users": true,
     "show_art": true
    }
+  },
+  {
+   "id": "cov-plex_load",
+   "type": "plex_load",
+   "title": "Plex Server Load",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 616,
+   "y": 16,
+   "width": 250,
+   "refresh": 10,
+   "enabled": true,
+   "options": {
+    "media_provider": "plex",
+    "url": "http://127.0.0.1:32400",
+    "transcode_warn": 2,
+    "transcode_critical": 4,
+    "bandwidth_warn": 0,
+    "bandwidth_critical": 0,
+    "prometheus_url": "",
+    "checks": [],
+    "grafana_dashboard": ""
+   }
   }
  ]
 }

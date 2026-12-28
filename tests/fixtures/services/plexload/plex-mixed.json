@@ -1,0 +1,140 @@
+{
+  "MediaContainer": {
+    "size": 4,
+    "Metadata": [
+      {
+        "sessionKey": "11",
+        "type": "movie",
+        "title": "Sintel",
+        "duration": 600000,
+        "viewOffset": 120000,
+        "thumb": "/library/metadata/11/thumb/1700000000",
+        "User": {
+          "title": "alice"
+        },
+        "Player": {
+          "title": "Living Room",
+          "state": "playing"
+        },
+        "Session": {
+          "id": "plex-load-session-11",
+          "bandwidth": 8200,
+          "location": "lan"
+        },
+        "Media": [
+          {
+            "Part": [
+              {
+                "decision": "directplay"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "sessionKey": "12",
+        "type": "episode",
+        "title": "The Beginning",
+        "duration": 600000,
+        "viewOffset": 120000,
+        "thumb": "/library/metadata/12/thumb/1700000000",
+        "User": {
+          "title": "bob"
+        },
+        "Player": {
+          "title": "Bedroom",
+          "state": "paused"
+        },
+        "Session": {
+          "id": "plex-load-session-12",
+          "bandwidth": 4100,
+          "location": "lan"
+        },
+        "Media": [
+          {
+            "Part": [
+              {
+                "decision": "directstream"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "sessionKey": "13",
+        "type": "movie",
+        "title": "Big Buck Bunny",
+        "duration": 600000,
+        "viewOffset": 120000,
+        "thumb": "/library/metadata/13/thumb/1700000000",
+        "User": {
+          "title": "carol"
+        },
+        "Player": {
+          "title": "Phone",
+          "state": "playing"
+        },
+        "Session": {
+          "id": "plex-load-session-13",
+          "bandwidth": 12000,
+          "location": "wan"
+        },
+        "Media": [
+          {
+            "Part": [
+              {
+                "decision": "transcode"
+              }
+            ]
+          }
+        ],
+        "TranscodeSession": {
+          "videoDecision": "transcode",
+          "audioDecision": "copy",
+          "transcodeDecision": "transcode",
+          "transcodeHwRequested": true,
+          "transcodeHwDecoding": "vaapi",
+          "transcodeHwEncoding": "vaapi",
+          "transcodeHwFullPipeline": true,
+          "throttled": false
+        }
+      },
+      {
+        "sessionKey": "14",
+        "type": "movie",
+        "title": "Tears of Steel",
+        "duration": 600000,
+        "viewOffset": 120000,
+        "thumb": "/library/metadata/14/thumb/1700000000",
+        "User": {
+          "title": "dave"
+        },
+        "Player": {
+          "title": "Browser",
+          "state": "playing"
+        },
+        "Session": {
+          "id": "plex-load-session-14",
+          "bandwidth": 6000,
+          "location": "wan"
+        },
+        "Media": [
+          {
+            "Part": [
+              {
+                "decision": "transcode"
+              }
+            ]
+          }
+        ],
+        "TranscodeSession": {
+          "videoDecision": "transcode",
+          "audioDecision": "transcode",
+          "transcodeDecision": "transcode",
+          "transcodeHwRequested": true,
+          "transcodeHwFullPipeline": false
+        }
+      }
+    ]
+  }
+}

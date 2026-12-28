@@ -43,6 +43,7 @@ the online and account widgets below is read on this computer.
 | Plex | Your Plex Media Server `/status/sessions`, or Tautulli's activity API | Your Plex token or Tautulli API key, to the configured server only. Plex uses the `X-Plex-Token` header; Tautulli requires `apikey` in the API query, which is redacted from diagnostics |
 | Jellyfin / Emby | Your server's `/Sessions` API | Your Jellyfin/Emby API key, to the configured server only, in the `X-Emby-Token` header |
 | Prometheus | Your Prometheus `/api/v1/query` (one instant query per check) and `/api/v1/alerts`; optionally your Grafana `/api/health` and alert API | Your PromQL queries, to your Prometheus only. An optional Grafana API token, to your Grafana only, in the `Authorization` header |
+| Plex Server Load | The same Plex `/status/sessions` or Tautulli activity API as the Plex card; optionally your Prometheus `/api/v1/query` for host checks | Your Plex token or Tautulli API key, to the configured server only (as for the Plex card). Optional PromQL host checks, to your Prometheus only |
 | Tasks | The todo.txt file you choose | No |
 | Backup Status | Déjà Dup's settings, or a stamp file's change time | No |
 | Focus Timer | Kept by the desktop in `$XDG_RUNTIME_DIR/widgetry/pomodoro.json` (gone at logout) so Settings can show it | No |
@@ -378,6 +379,92 @@ Notes on the examples:
   thresholds, alert counting, stale handling, and history are fixture-tested,
   but the card has not been exercised against your live Prometheus or Grafana
   from this environment. The Asana task stays open until the checklist in
+  [manual-tests.md](manual-tests.md) has been run.
+
+### Plex server load
+
+The Plex Server Load card is a second Plex card for how busy the server is.
+It reuses the Plex card's source, sign-in, and fetch path; it shows no titles,
+user names, or posters.
+
+- **What it shows.** Active streams (playing/paused), a **Direct** row
+  (direct play plus direct stream, in green) and a separate **Transcoding**
+  row (hardware and software counts), and the total reported bandwidth with
+  its LAN/WAN split. Plex reports bandwidth per session in `Session.bandwidth`
+  (kilobits per second); Tautulli reports server-wide `total_bandwidth`,
+  `lan_bandwidth`, `wan_bandwidth`, and `stream_count_*` totals, which are used
+  when present. Bandwidth is shown in decimal kbps/Mbps/Gbps. An idle server
+  shows **Idle** and `0 kbps`; a server that does not report bandwidth shows
+  `–` and "Not reported", never a made-up zero. If only some Plex sessions
+  report bandwidth, the sum is shown as a lower bound (`≥ 26.2 Mbps`) with
+  "partial: N of M streams reporting". A transcode is counted as
+  hardware only when Plex names the decoder/encoder it used or reports a full
+  hardware pipeline (Tautulli: `transcode_hw_decoding`/`encoding`), not when
+  hardware was merely requested.
+- **Thresholds.** Transcode count and bandwidth (Mbps) each have a warning
+  and critical limit; 0 turns a limit off. Both are always "higher is worse":
+  entering critical below warning never makes low values (or an idle server)
+  bad. Defaults: transcodes warn at 2 and
+  are critical at 4, bandwidth limits off. Crossing one colours that row amber
+  or red and says so in the row text.
+- **History.** Streams, transcodes, and bandwidth each keep a short sparkline
+  (at most 40 samples, one per successful poll) in memory only. It is never
+  written to disk and is cleared when the extension is disabled or the server
+  address/source changes.
+- **Host CPU, memory, and GPU.** Plex does not expose host utilization, so
+  the card does not pretend to. To add host rows, enter a Prometheus address
+  and up to 12 checks in the same JSON-line format as the Prometheus card
+  (label, query, optional unit, warn, critical, link). Each check is evaluated
+  under its own cache key with the same OK/warning/critical/no-data/failure
+  states, stale cap, and history as the Prometheus card. Without a Prometheus
+  address the card is Plex-only and makes no Prometheus requests. A refused
+  address (with credentials, a query, or a fragment) shows "Invalid address"
+  and is never contacted.
+- **Independence.** A Plex failure (sign-in, unreachable, bad reply) replaces
+  only the Plex rows; the host rows keep working, and a Prometheus failure
+  never hides the Plex numbers. When Plex is briefly unreachable the last good
+  numbers stay, marked "stale (…)", for at most 10 minutes; after that the
+  failure itself is shown. Sign-in and redirect failures replace them at once.
+- **Clicks.** The card and the Plex rows open Plex Web's Activity view (or
+  Tautulli's Home). A host row opens its own `link` if set, otherwise the
+  configured Grafana dashboard, otherwise the Prometheus graph for its query.
+- **Network rules.** The Plex token is sent only in the `X-Plex-Token` header;
+  the Tautulli API key must be in the query string and is redacted from
+  diagnostics, with only a fingerprint in cache keys. Every request is pinned
+  to its configured host (no cross-host or HTTPS-to-HTTP redirects), HTTP is
+  used only for an `http://` address you entered, and HTTPS certificates are
+  always verified. The token is stored per card, bound to the source and
+  server address, so a new Plex Server Load card needs the token entered once.
+
+#### Example host checks
+
+The `nomad-mediaserver-packs` Prometheus (port 9091) scrapes Nomad, Consul,
+podman-exporter, Prometheus, and Grafana. Host CPU and memory are available
+from Nomad's client host gauges when the Nomad client has
+`telemetry { publish_node_metrics = true }`; the Prometheus job adds a `node`
+label. **These names come from Nomad's source and the scrape config, not from
+a live server**; check each query in the Prometheus graph page first.
+
+```json
+{"label": "CPU", "query": "avg(nomad_client_host_cpu_total_percent)", "unit": "%", "warn": 80, "critical": 95}
+{"label": "Memory", "query": "100 * sum(nomad_client_host_memory_used) / sum(nomad_client_host_memory_total)", "unit": "%", "warn": 85, "critical": 95}
+{"label": "Plex container CPU", "query": "100 * sum(rate(podman_container_cpu_seconds_total{name=~\"plex.*\"}[5m]))", "unit": "%", "warn": 200}
+```
+
+- On a multi-node cluster, add `{node="<name>"}` to the Nomad queries to show
+  only the Plex host.
+- The podman-exporter container metrics need the exporter's container
+  collectors enabled; the container name filter depends on how Nomad names the
+  Plex container on your host.
+- No GPU exporter is scraped by that Prometheus, so there is no GPU example.
+  If you add one (for example an Intel GPU exporter for the Arc card used for
+  hardware transcoding), add its utilization gauge as another check.
+
+- **Live validation is still required.** Parsing, counting, bandwidth
+  formatting, thresholds, history, stale handling, and the Plex-only and
+  Plex+Prometheus paths are fixture-tested, but the card has not been run
+  against a live Plex, Tautulli, Prometheus, or Grafana from this environment.
+  The Asana task stays open until the checklist in
   [manual-tests.md](manual-tests.md) has been run.
 
 ### Local countdowns and collection schedules

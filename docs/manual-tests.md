@@ -280,6 +280,34 @@ any other extension's settings window first (one prefs window per host).
       unreachable rather than silently accepting it. Live Prometheus/Grafana
       validation is deferred until this checklist is run against the real
       services.
+- [ ] Plex Server Load: add the card with Source Plex, the real server address,
+      and a token. With nobody watching, confirm **Idle**, `0 kbps`, and a green
+      headline. Start a direct-play stream on the LAN, a direct stream, and a
+      forced transcode (lower the client's quality) from outside the LAN;
+      confirm the Streams, Direct (green), and Transcoding counts, that the
+      hardware/software split matches Plex Web's Activity (hardware only when
+      Plex shows "(hw)"), and that the bandwidth total and LAN/WAN split match
+      Plex Web's Activity bandwidth within rounding. Lower Transcodes warning to
+      1 and confirm the Transcoding row turns amber and says "warning"; set a
+      bandwidth limit below the current rate and confirm the Bandwidth row.
+      Watch the sparklines fill over several polls. Switch Source to Tautulli
+      with its API key and confirm the same counts from Tautulli's totals and
+      that clicks open Tautulli Home. Enter a wrong token and confirm only the
+      Plex rows show "Sign-in failed". Stop Plex briefly and confirm "stale
+      (Offline/Unreachable)" for up to 10 minutes, then the failure. Add the
+      Prometheus address (`http://<host>:9091`) and the example host checks
+      from [data-sources.md](data-sources.md#example-host-checks); first run
+      each query in the Prometheus graph page and confirm
+      `nomad_client_host_cpu_total_percent` and
+      `nomad_client_host_memory_used`/`_total` exist (Nomad
+      `publish_node_metrics`), recording any corrected query. Confirm the host
+      rows, that a host row opens the configured Grafana dashboard (or its own
+      `link`, or the Prometheus graph without either), and that stopping
+      Prometheus marks only the host rows stale/unreachable while the Plex
+      rows keep updating. Enter a Prometheus address with `user:pass@` and
+      confirm "Invalid address" with no request made. If a GPU exporter is
+      added later, add its utilization check and confirm it. Live validation
+      is deferred until this checklist is run against the real services.
 - [ ] Countdown: add events with a title, date, time, optional yearly repeat,
       URL, and per-event notification; verify days/hours count down and the
       row opens the URL; confirm a one-shot event stays visible through its

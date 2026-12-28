@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "family": "plexload",
+  "provider": "Plex Media Server /status/sessions, Tautulli api/v2 activity, Prometheus /api/v1/query",
+  "provenance": {
+    "kind": "synthetic",
+    "source": "Plex /status/sessions (JSON) Session.bandwidth/location and TranscodeSession hardware fields, Tautulli cmd=activity stream_count_*/total_bandwidth/lan_bandwidth/wan_bandwidth totals, and the Prometheus instant-query envelope, from their documented response shapes",
+    "date": "2026-12-27",
+    "notes": "Placeholder titles, users, players, and addresses. No tokens, API keys, private hostnames, or account ids. Host check queries use Nomad client host metrics (telemetry publish_node_metrics) scraped by the nomad-mediaserver-packs Prometheus job; the GPU query is a placeholder because that Prometheus scrapes no GPU exporter. Live Plex/Tautulli/Prometheus/Grafana validation is deferred and is not claimed by these fixtures."
+  },
+  "files": {
+    "plex-mixed.json": "Four Plex sessions: direct play (LAN), paused direct stream (LAN), hardware transcode (WAN, full pipeline), software transcode (WAN, hardware requested but unused); 30.3 Mbps total",
+    "plex-direct-only.json": "Two direct-play LAN sessions, no transcodes; 38.5 Mbps total",
+    "plex-idle.json": "A successful MediaContainer with no Metadata (idle server, 0 bandwidth)",
+    "plex-no-bandwidth.json": "One direct-play session whose Session object has no bandwidth (bandwidth unknown, not zero)",
+    "plex-unauthorized.json": "Plex's 401 error body for a rejected token; expected to be an auth failure from the HTTP status",
+    "tautulli-load.json": "Tautulli activity with server-wide totals (1 direct play, 1 direct stream, 1 hardware transcode; 24.3 Mbps, LAN 12.3, WAN 12.0)",
+    "tautulli-idle.json": "Tautulli activity with zero streams and zero bandwidth",
+    "tautulli-bad-key.json": "An HTTP-200 Tautulli error response for an invalid apikey",
+    "prometheus-cpu.json": "Instant vector: host CPU 37.5 percent",
+    "prometheus-memory.json": "Instant vector: host memory 91.2 percent (warning with the example thresholds)",
+    "prometheus-gpu.json": "Instant vector: GPU busy 64 percent",
+    "prometheus-empty.json": "Empty instant vector (metric missing; No data)",
+    "prometheus-timeout.json": "Prometheus timeout error envelope (transient; stale/Timed out)",
+    "configs.json": "Option sets: Plex-only, Tautulli-only with bandwidth thresholds, Plex plus Prometheus host checks and a Grafana dashboard, and Plex with a refused Prometheus address (credentials in the URL)",
+    "bandwidth-format.json": "[kbps, expected display] vectors for formatBandwidth, including unknown, idle, rounding at unit boundaries, Mbps, and Gbps"
+  }
+}

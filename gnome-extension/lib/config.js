@@ -190,6 +190,18 @@ export const WIDGET_DEFAULTS = {
             grafana_dashboard: '',
         },
     },
+    plex_load: {
+        title: 'Plex Server Load',
+        // Same 5-60 second clamp as the Plex card; host checks are never
+        // queried more often than every 15 seconds.
+        refresh: 10,
+        options: {
+            media_provider: 'plex', url: 'http://127.0.0.1:32400',
+            transcode_warn: 2, transcode_critical: 4,
+            bandwidth_warn: 0, bandwidth_critical: 0,
+            prometheus_url: '', checks: [], grafana_dashboard: '',
+        },
+    },
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -208,6 +220,7 @@ export const TEXT_PATTERNS = {
     stop: [/^[A-Za-z0-9:_.-]{1,100}$/, "a stop ID (letters, digits, ':', '_', '.', '-')"],
     url: [URL_PATTERN, 'an http(s) address'],
     grafana_url: [URL_PATTERN, 'an http(s) address'],
+    prometheus_url: [URL_PATTERN, 'an http(s) address'],
     grafana_dashboard: [URL_PATTERN, 'an http(s) address'],
     username: [/^[^\x00-\x1f\x7f]{1,254}$/u, 'a user name without control characters'],
     folder: [/^[^\x00-\x1f\x7f]{1,100}$/u, 'a folder name without control characters'],
@@ -284,6 +297,7 @@ export const WIDGET_TYPES = [
     'syncthing', 'email', 'packages', 'tasks', 'backup', 'pomodoro',
     'clipboard', 'photo', 'plugin', 'radar', 'alerts', 'tides',
     'countdown', 'trash', 'domains', 'plex', 'jellyfin', 'prometheus',
+    'plex_load',
 ];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
 export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
@@ -407,7 +421,9 @@ function normalizeWidget(raw) {
         ['hours', 3, 12], ['timeout', 1, 30], ['max_lines', 1, 12], ['lookahead', 1, 48],
         ['port', 1, 65535], ['warn_days', 1, 90], ['tls_warn_days', 1, 365],
         ['work', 1, 180], ['short_break', 1, 60],
-        ['long_break', 1, 120], ['rounds', 1, 12], ['interval', 10, 86400]]) {
+        ['long_break', 1, 120], ['rounds', 1, 12], ['interval', 10, 86400],
+        ['transcode_warn', 0, 50], ['transcode_critical', 0, 50],
+        ['bandwidth_warn', 0, 100000], ['bandwidth_critical', 0, 100000]]) {
         if (key in options)
             options[key] = Math.round(clampNumber(options[key], low, high, defaults.options[key]));
     }
@@ -577,6 +593,9 @@ const INTEGER_OPTIONS = {
     timeout: [1, 30], max_lines: [1, 12], lookahead: [1, 48],
     port: [1, 65535], warn_days: [1, 90], tls_warn_days: [1, 365],
     work: [1, 180], short_break: [1, 60], long_break: [1, 120], rounds: [1, 12], interval: [10, 86400],
+    // 0 turns a Plex load threshold off; bandwidth limits are Mbps.
+    transcode_warn: [0, 50], transcode_critical: [0, 50],
+    bandwidth_warn: [0, 100000], bandwidth_critical: [0, 100000],
 };
 const MAX_ZONES = 6;
 

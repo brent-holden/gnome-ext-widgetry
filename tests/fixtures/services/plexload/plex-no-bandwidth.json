@@ -1,0 +1,34 @@
+{
+  "MediaContainer": {
+    "size": 1,
+    "Metadata": [
+      {
+        "sessionKey": "31",
+        "type": "movie",
+        "title": "Sintel",
+        "duration": 600000,
+        "viewOffset": 120000,
+        "thumb": "/library/metadata/31/thumb/1700000000",
+        "User": {
+          "title": "alice"
+        },
+        "Player": {
+          "title": "Living Room",
+          "state": "playing"
+        },
+        "Session": {
+          "id": "plex-load-session-31"
+        },
+        "Media": [
+          {
+            "Part": [
+              {
+                "decision": "directplay"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
